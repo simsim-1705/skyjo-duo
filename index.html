@@ -120,6 +120,7 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   @keyframes appear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 }
 @media (max-height:700px){#grid .cd{height:54px;min-height:0}#oppGrid .cd{height:26px}.stack .cd{height:60px}}
+#boxCard.first{border-color:var(--accent)}
 #btnPushGame{float:right;width:40px;height:40px;padding:0;border-radius:20px;margin-left:8px;display:flex;align-items:center;justify-content:center}
 #btnPushGame .ic{width:20px;height:20px}
 </style>
@@ -147,11 +148,13 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   <div class="card" id="installBox" data-page="home" hidden><p id="installTxt"></p><button id="btnInstall" hidden>Installer l'application</button></div>
   <p class="muted" data-page="home">Version personnelle non officielle, sans lien avec l'éditeur du jeu.</p>
   <div class="tabs" id="lobbyTabs" data-page="play" role="tablist"><button data-tab="online" role="tab">En ligne</button><button data-tab="direct" role="tab">En direct</button></div>
+  <div class="card" id="pseudoCard" data-page="play"><div class="row" style="margin:0"><label for="pseudo">Votre pseudo</label><input id="pseudo" class="grow" maxlength="16" autocomplete="nickname" autocorrect="off" spellcheck="false" style="width:0"></div><p id="pseudoMsg" class="muted" role="status" style="margin:6px 0 0" hidden></p></div>
   <div class="card" id="onlineCard" data-page="play">
     <h2>Partie en ligne</h2>
     <p class="muted">Chacun joue quand il veut. Un code de 12 caractères, donné une seule fois.</p>
     <div class="row"><button class="main" id="btnBoxHost">Créer une partie</button></div>
     <div class="row"><input id="boxCodeIn" class="grow" placeholder="Code de l'autre" autocapitalize="characters" autocomplete="off"><button id="btnBoxJoin">Rejoindre</button></div>
+    <div class="row"><button id="btnScan">Scanner un QR code</button></div>
     <p id="boxLobbyMsg" class="muted"></p>
   </div>
   <div class="card" id="directCard" data-page="play">
@@ -224,7 +227,7 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
 
   <div class="card" id="boxCard" hidden>
     <h2>Partie en ligne</h2>
-    <div id="boxCodeArea"><div>Code : <span id="boxCode"></span></div><div class="row"><button id="btnBoxCopy">Copier le code</button><button id="btnBoxShare" hidden>Partager</button><button id="btnBoxSync">Actualiser</button></div></div>
+    <div id="boxCodeArea"><div id="boxQr" hidden></div><div>Code : <span id="boxCode"></span></div><div class="row"><button id="btnBoxCopy">Copier le code</button><button id="btnBoxLink">Copier le lien</button><button id="btnBoxShare" hidden>Envoyer l'invitation</button><button id="btnBoxSync">Actualiser</button></div></div>
     <p id="boxStat" class="muted"></p>
     <button id="btnBoxBye"></button>
   </div>
@@ -410,6 +413,172 @@ function canAct(s,r){
 }
 // ==== LOGIC END
 
+// ==== INVITE START
+// Générateur de QR code (mode octet, correction M, versions 1 à 10). Renvoie une matrice de booléens.
+function qrMatrix(text){
+  const data=[...new TextEncoder().encode(text)];
+  // [codets de correction par bloc, tailles des blocs de données]
+  const T=[[10,[16]],[16,[28]],[26,[44]],[18,[32,32]],[24,[43,43]],[16,[27,27,27,27]],[18,[31,31,31,31]],[22,[38,38,39,39]],[22,[36,36,36,37,37]],[26,[43,43,43,43,44]]];
+  const AL=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+  let v=0, cap=0;
+  for(;v<10;v++){ cap=T[v][1].reduce((a,b)=>a+b,0); if(data.length+(v<9?2:3)<=cap) break; }
+  if(v===10) throw new Error('texte trop long pour le QR code');
+  const bits=[], put=(val,n)=>{ for(let i=n-1;i>=0;i--) bits.push((val>>>i)&1); };
+  put(4,4); put(data.length,v<9?8:16); data.forEach(b=>put(b,8));
+  put(0,Math.min(4,cap*8-bits.length)); while(bits.length%8) bits.push(0);
+  const cw=[]; for(let i=0;i<bits.length;i+=8) cw.push(parseInt(bits.slice(i,i+8).join(''),2));
+  for(let p=0;cw.length<cap;p^=1) cw.push(p?0x11:0xEC);
+  // Reed-Solomon sur GF(256)
+  const EXP=[], LOG=[]; for(let i=0,x=1;i<255;i++){ EXP[i]=x; LOG[x]=i; x<<=1; if(x&256) x^=0x11D; }
+  const mul=(a,b)=>a&&b?EXP[(LOG[a]+LOG[b])%255]:0;
+  const [ne,sizes]=T[v];
+  let gen=[1]; for(let i=0;i<ne;i++){ const n=gen.concat(0); for(let j=0;j<gen.length;j++) n[j+1]^=mul(gen[j],EXP[i]); gen=n; }
+  const blocks=[]; let pos=0;
+  for(const n of sizes){
+    const d=cw.slice(pos,pos+n); pos+=n; const r=d.concat(Array(ne).fill(0));
+    for(let i=0;i<n;i++){ const f=r[i]; if(f) for(let j=0;j<gen.length;j++) r[i+j]^=mul(gen[j],f); }
+    blocks.push({d,e:r.slice(n)});
+  }
+  const out=[];
+  for(let i=0;i<Math.max(...sizes);i++) blocks.forEach(b=>{ if(i<b.d.length) out.push(b.d[i]); });
+  for(let i=0;i<ne;i++) blocks.forEach(b=>out.push(b.e[i]));
+  // Motifs fixes
+  const size=17+4*(v+1), M=[], F=[];
+  for(let y=0;y<size;y++){ M.push(Array(size).fill(false)); F.push(Array(size).fill(false)); }
+  const set=(x,y,d)=>{ if(x>=0&&y>=0&&x<size&&y<size){ M[y][x]=d; F[y][x]=true; } };
+  for(const [cx,cy] of [[3,3],[size-4,3],[3,size-4]]) for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){ const d=Math.max(Math.abs(dx),Math.abs(dy)); set(cx+dx,cy+dy,d!==2&&d!==4); }
+  for(let i=8;i<size-8;i++){ set(6,i,i%2===0); set(i,6,i%2===0); }
+  const al=AL[v];
+  al.forEach((cy,a)=>al.forEach((cx,b)=>{
+    if((a===0&&b===0)||(a===0&&b===al.length-1)||(a===al.length-1&&b===0)) return;
+    for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  }));
+  const format=mask=>{
+    let rem=mask; for(let i=0;i<10;i++) rem=(rem<<1)^((rem>>>9)*0x537);   // niveau M = 00
+    const f=((mask<<10)|rem)^0x5412, bit=i=>!!((f>>>i)&1);
+    for(let i=0;i<=5;i++) set(8,i,bit(i));
+    set(8,7,bit(6)); set(8,8,bit(7)); set(7,8,bit(8));
+    for(let i=9;i<15;i++) set(14-i,8,bit(i));
+    for(let i=0;i<8;i++) set(size-1-i,8,bit(i));
+    for(let i=8;i<15;i++) set(8,size-15+i,bit(i));
+    set(8,size-8,true);
+  };
+  format(0);
+  if(v>=6){
+    let rem=v+1; for(let i=0;i<12;i++) rem=(rem<<1)^((rem>>>11)*0x1F25);
+    const f=((v+1)<<12)|rem;
+    for(let i=0;i<18;i++){ const d=!!((f>>>i)&1), a=size-11+i%3, b=Math.floor(i/3); set(a,b,d); set(b,a,d); }
+  }
+  let i=0;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6) right=5;
+    for(let k=0;k<size;k++) for(let j=0;j<2;j++){
+      const x=right-j, y=((right+1)&2)===0?size-1-k:k;
+      if(!F[y][x]&&i<out.length*8){ M[y][x]=!!((out[i>>>3]>>>(7-(i&7)))&1); i++; }
+    }
+  }
+  const MASKS=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(y/2)+Math.floor(x/3))%2===0,
+    (x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+  const flip=m=>{ for(let y=0;y<size;y++) for(let x=0;x<size;x++) if(!F[y][x]&&MASKS[m](x,y)) M[y][x]=!M[y][x]; };
+  const penalty=()=>{
+    let p=0, dark=0;
+    for(let dir=0;dir<2;dir++) for(let a=0;a<size;a++){
+      let run=0, last=null, s='';
+      for(let b=0;b<size;b++){ const c=dir?M[b][a]:M[a][b]; s+=c?'1':'0'; if(c===last) run++; else { if(run>=5) p+=run-2; run=1; last=c; } }
+      if(run>=5) p+=run-2;
+      p+=40*((s.match(/(?=10111010000|00001011101)/g)||[]).length);
+    }
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++){ if(M[y][x]) dark++; if(x&&y&&M[y][x]===M[y-1][x]&&M[y][x]===M[y][x-1]&&M[y][x]===M[y-1][x-1]) p+=3; }
+    return p+10*Math.floor(Math.abs(dark*20/(size*size)-10));
+  };
+  let best=0, low=Infinity;
+  for(let m=0;m<8;m++){ flip(m); format(m); const p=penalty(); if(p<low){ low=p; best=m; } flip(m); }
+  flip(best); format(best);
+  return M;
+}
+// ---------- Invitation : lien, QR code, scanner (identique dans les trois jeux) ----------
+const Invite=(()=>{
+  const fmt=c=>String(c).replace(/[^A-Za-z0-9]/g,'').toUpperCase().replace(/(.{4})(?=.)/g,'$1-');
+  const link=code=>location.origin+location.pathname+'#code='+fmt(code);
+  const node=(tag,css,text)=>{ const n=document.createElement(tag); if(css) n.style.cssText=css; if(text!==undefined) n.textContent=text; return n; };
+  function draw(box,code){
+    const url=link(code); if(box.dataset.url===url) return; box.dataset.url=url;
+    const m=qrMatrix(url), n=m.length+8;
+    let d=''; m.forEach((r,y)=>r.forEach((v,x)=>{ if(v) d+=`M${x+4} ${y+4}h1v1h-1z`; }));
+    box.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code d'invitation" shape-rendering="crispEdges" style="display:block;width:100%;max-width:220px;margin:8px auto;border-radius:10px"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+  // Un code seul, ou un lien d'invitation. Un lien d'un autre de nos jeux y conduit directement.
+  function read(text){
+    const t=String(text||'').trim(), m=/#code=([A-Za-z0-9-]{12,20})/.exec(t);
+    if(m){
+      try{ const u=new URL(t); if(u.origin===location.origin&&u.pathname.replace(/index\.html$/,'')!==location.pathname.replace(/index\.html$/,'')) return {go:u.pathname+u.hash}; }catch(e){}
+      return {code:m[1]};
+    }
+    return /^[A-Za-z0-9-]{12,20}$/.test(t)?{code:t}:null;
+  }
+  const overlay=()=>{
+    const o=node('div','position:fixed;inset:0;z-index:90;background:#020617;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center');
+    o.id='inviteOv'; o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); document.body.appendChild(o); return o;
+  };
+  const loadScript=src=>new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
+  // Renvoie une fonction image -> texte lu.
+  async function decoder(){
+    try{
+      if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code')){
+        const d=new BarcodeDetector({formats:['qr_code']});
+        return async v=>{ const r=await d.detect(v); return r[0]&&r[0].rawValue; };
+      }
+    }catch(e){}
+    if(!window.jsQR) await loadScript('https://unpkg.com/jsqr@1.4.0/dist/jsQR.js');
+    const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
+    return async v=>{
+      const k=Math.min(1,720/Math.max(v.videoWidth,v.videoHeight)); c.width=v.videoWidth*k|0; c.height=v.videoHeight*k|0;
+      x.drawImage(v,0,0,c.width,c.height);
+      const r=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+      return r&&r.data;
+    };
+  }
+  async function scan(onCode){
+    const o=overlay(), say=node('p','margin:0;max-width:320px','Ouverture de la caméra…'), video=node('video','width:100%;max-width:360px;max-height:60vh;border-radius:16px;background:#000;object-fit:cover');
+    const close=node('button','min-width:160px','Annuler'); video.muted=true; video.playsInline=true; video.setAttribute('playsinline','');
+    o.append(video,say,close);
+    let stream=null, done=false;
+    const stop=()=>{ done=true; if(stream) stream.getTracks().forEach(t=>t.stop()); o.remove(); };
+    close.onclick=stop;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+      if(done){ stream.getTracks().forEach(t=>t.stop()); return; }
+      video.srcObject=stream; await video.play();
+    }catch(e){ say.textContent='Caméra indisponible : autorisez-la, ou saisissez le code à la main.'; return; }
+    let decode;
+    try{ decode=await decoder(); }catch(e){ say.textContent='Lecteur de QR code injoignable (réseau ?). Saisissez le code à la main.'; return; }
+    say.textContent='Visez le QR code de l\'invitation.';
+    const tick=async()=>{
+      if(done) return;
+      let text=null; try{ if(video.videoWidth) text=await decode(video); }catch(e){}
+      if(done) return;
+      const r=text&&read(text);
+      if(r){ stop(); if(r.go) location.href=r.go; else onCode(r.code); return; }
+      if(text) say.textContent='Ce QR code n\'est pas une invitation.';
+      setTimeout(tick,200);
+    };
+    tick();
+  }
+  // Sur iPhone, l'appareil photo ouvre Safari et non l'application : proposer de copier le code.
+  function landing(code){
+    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent), app=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+    if(!ios||app) return;
+    const o=overlay();
+    const p=node('p','margin:0;max-width:340px','Vous êtes dans Safari. Si vous avez l\'application, copiez le code, ouvrez-la, puis collez-le dans « Jouer ».');
+    const big=node('div','font:700 24px ui-monospace,monospace;letter-spacing:1px;user-select:text;-webkit-user-select:text',fmt(code));
+    const copy=node('button','min-width:220px','Copier le code'), stay=node('button','min-width:220px','Continuer dans Safari');
+    copy.onclick=async()=>{ try{ await navigator.clipboard.writeText(fmt(code)); copy.textContent='Code copié'; }catch(e){ copy.textContent='Copie impossible : sélectionnez le code'; } };
+    stay.onclick=()=>o.remove();
+    o.append(p,big,copy,stay);
+  }
+  return {fmt,link,draw,read,scan,landing};
+})();
+// ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
 const VERSION='save-1';
@@ -418,11 +587,27 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},oppName:'',sentName:'',myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null;
 
 const state=()=>G.deal?replay(G.deal,G.events):null;
+// ---------- Pseudo, partagé avec Orapa Mine et le menu ----------
+const PSEUDO='orapamine-pseudo';
+const cleanName=t=>String(t||'').replace(/[<>&]/g,'').replace(/\s+/g,' ').trim().slice(0,16);
+const myName=()=>cleanName($('pseudo').value);
+const opp=()=>G.oppName||"l'autre", Opp=()=>G.oppName||"L'autre";
+const de=n=>/^[aeiouyhàâéèêëîïôûü]/i.test(n)?"d'"+n:'de '+n;
+function needPseudo(){
+  if(myName()) return true;
+  showPage('play'); $('pseudoMsg').textContent='Choisissez un pseudo pour jouer en ligne.'; $('pseudoMsg').hidden=false; $('pseudo').focus(); return false;
+}
+// Annonce le pseudo à l'autre joueur quand il a changé.
+function sendName(){
+  const n=myName();
+  if(n&&G.sentName!==n){ G.sentName=n; post({t:'name',name:n}); commit(); }
+}
+
 // ---------- Messages et confirmations dans la page ----------
 let toastTimer=null;
 function showToast(t){ const el=$('toast'); el.textContent=t; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{el.hidden=true;},5000); }
@@ -476,6 +661,7 @@ function handleMsg(m){
     if(!G.events.some(x=>x.by===m.e.by&&x.n===m.e.n)) G.events.push(m.e);
   } else if(m.t==='rematch'&&m.r===G.round){
     G.rem.opp=true; maybeRematch();
+  } else if(m.t==='name'){ G.oppName=cleanName(m.name);
   } else if(m.t==='push'){ G.oppPush=typeof m.ep==='string'&&m.ep.length<1000&&m.ep.startsWith('https://')?m.ep:'';
   } else if(m.t==='bye'){ if(G.box) G.box.byeRecv=true; }
   if(!before&&needsMe()) notify();
@@ -520,7 +706,7 @@ function attach(c){
     opened=true; online=true;
     if(role==='host'&&!G.gid){ G.gid=makeGid(); deal(); }
     ['rcOffer','rcAnsIn','rcOfferIn','rcAns'].forEach(i=>{$(i).value='';}); $('rcMsg').textContent='';
-    showGame(); sendHello();
+    showGame(); sendHello(); sendName();
     early.splice(0).forEach(onIncoming);
     commit();
     let tries=0;
@@ -680,7 +866,7 @@ async function boxStart(){
     if(!document.hidden||notifOn()) await boxPoll();
     if(BX===me) me.timer=setTimeout(loop,me.err?6000:(document.hidden?15000:2000));
   };
-  boxFlush(); loop(); pushSync();
+  boxFlush(); loop(); pushSync(); sendName();
 }
 async function boxFlush(){
   const me=BX; if(!me||!me.key||me.sending||G.lost||!G.box||G.box.gone) return;
@@ -776,6 +962,11 @@ function boxRender(){
   const card=$('boxCard');
   card.hidden=!G.box;
   pushRender();
+  // En attente de l'autre : QR code, et la carte passe en tête.
+  const wait=!!G.box&&!G.box.gone&&role==='host'&&!G.lastRecv;
+  $('boxQr').hidden=!wait; card.classList.toggle('first',wait);
+  if(wait){ Invite.draw($('boxQr'),G.box.code); if(card.previousElementSibling!==$('statusCard')) $('statusCard').after(card); }
+  else if(card.previousElementSibling===$('statusCard')) $('reconCard').before(card);
   if(!G.box) return;
   const gone=G.box.gone;
   $('boxCodeArea').hidden=!!gone; $('boxCode').textContent=fmtCode(G.box.code);
@@ -783,7 +974,7 @@ function boxRender(){
   if(gone) stat={me:'Vous avez supprimé la partie en ligne.',both:'Partie supprimée : vous avez tous les deux terminé.',opp:"L'autre joueur a supprimé la partie en ligne.",idle:'Partie supprimée : plus de 7 jours sans activité.'}[gone]||'Partie supprimée.';
   else if(BX&&BX.err) stat=boxErrText(BX.err)+(G.outbox.length?` (${G.outbox.length} message(s) en attente)`:'');
   else if(BX&&BX.bad) stat=BX.bad;
-  else stat=G.outbox.length?'Envoi en cours…':(role==='host'&&!G.lastRecv?"En attente de l'autre joueur : donnez-lui le code.":'Connectée. Le jeu relit la boîte tant qu\'il est ouvert.');
+  else stat=G.outbox.length?'Envoi en cours…':(role==='host'&&!G.lastRecv?"En attente de l'autre joueur : donnez-lui le code.":`Connectée${G.oppName?' avec '+G.oppName:''}. Le jeu relit la boîte tant qu'il est ouvert.`);
   $('boxStat').textContent=stat;
   const s=state(), b=$('btnBoxBye');
   b.hidden=!!gone; b.disabled=false;
@@ -792,7 +983,7 @@ function boxRender(){
   else b.textContent='Terminer et supprimer la partie en ligne';
 }
 $('btnBoxHost').onclick=async()=>{
-  if(!boxReady()) return;
+  if(!needPseudo()||!boxReady()) return;
   if(!BOX_URL){ boxMsg(boxErrText({nourl:true})); return; }
   if(!await newSession('host')) return;
   const b=$('btnBoxHost'); b.disabled=true; boxMsg('Création de la partie…');
@@ -806,7 +997,7 @@ $('btnBoxHost').onclick=async()=>{
 $('btnBoxJoin').onclick=async()=>{
   const code=normCode($('boxCodeIn').value);
   if(!code){ boxMsg(`Code incomplet : ${CODE_LEN} caractères, sans O, I, L, 0 ni 1.`); return; }
-  if(!boxReady()) return;
+  if(!needPseudo()||!boxReady()) return;
   const b=$('btnBoxJoin'); b.disabled=true; boxMsg('Recherche de la partie…');
   try{
     const d=await boxDerive(code);
@@ -828,7 +1019,20 @@ $('btnBoxTest').onclick=async()=>{
   }catch(e){ testMsg('Échec : '+boxErrText(e)); }
 };
 $('btnBoxCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(fmtCode(G.box.code)); showToast('Code copié.'); }catch(e){ showToast('Copie impossible : sélectionnez le code.'); } };
-if(navigator.share){ $('btnBoxShare').hidden=false; $('btnBoxShare').onclick=()=>navigator.share({text:`Code de la partie : ${fmtCode(G.box.code)}\n${location.href.split('?')[0]}`}).catch(()=>{}); }
+if(navigator.share){ $('btnBoxShare').hidden=false; $('btnBoxShare').onclick=()=>navigator.share({text:`Rejoins ma partie. Code : ${fmtCode(G.box.code)}\n${Invite.link(G.box.code)}`}).catch(()=>{}); }
+$('btnBoxLink').onclick=async()=>{ try{ await navigator.clipboard.writeText(Invite.link(G.box.code)); showToast('Lien copié.'); }catch(e){ showToast('Copie impossible : sélectionnez le code.'); } };
+$('btnScan').onclick=()=>Invite.scan(code=>{ $('boxCodeIn').value=Invite.fmt(code); $('btnBoxJoin').click(); });
+function readInvite(){
+  const m=/^#code=([A-Za-z0-9-]{12,20})$/.exec(location.hash); if(!m) return;
+  history.replaceState(null,'',location.pathname+location.search);
+  if($('lobby').hidden) return;
+  showPage('play'); showTab('online');
+  $('boxCodeIn').value=m[1];
+  const s=loadSave(), known=!!(s&&s.G.box&&s.G.box.code===normCode(m[1]));
+  boxMsg(known?'Cette partie est déjà enregistrée : reprenez-la depuis l\'accueil.':'Code reçu : vérifiez votre pseudo, puis touchez « Rejoindre ».');
+  if(!known) Invite.landing(m[1]);
+}
+window.addEventListener('hashchange',readInvite);
 $('btnBoxSync').onclick=()=>{ boxFlush(); boxPoll(); showToast('Actualisation…'); };
 $('btnBoxBye').onclick=async()=>{
   const s=state();
@@ -838,7 +1042,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
+const PERSIST=['oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -860,7 +1064,7 @@ function showResume(){
   $('resumeInfo').textContent=ok?`${s.G.box?'Partie en ligne':'Partie en direct'}, ${saveOver(s)?'terminée':'en cours'}, dernière action le ${new Date(s.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}.`:"Sauvegarde d'une autre version, impossible à reprendre.";
   $('btnResume').hidden=!ok;
 }
-$('btnResume').onclick=()=>{ const s=loadSave(); if(s&&s.version===VERSION) restore(s); };
+$('btnResume').onclick=()=>{ const s=loadSave(); if(s&&s.version===VERSION&&(!s.G.box||needPseudo())) restore(s); };
 $('btnDropSave').onclick=async()=>{ if(await askConfirm('Supprimer la partie sauvegardée sur cet appareil ?','Supprimer')){ forgetRoom(loadSave()); store.del(SAVE_KEY); showResume(); } };
 const exportText=()=>{ const s=loadSave(); return s?JSON.stringify({app:'skyjo',format:1,save:s}):null; };
 const warnKey=()=>askConfirm('Ce fichier contient les cartes cachées. Ne l\'envoyez pas à l\'autre joueur.','Exporter');
@@ -1045,7 +1249,7 @@ function face(node,v){ node.className='cd '+tone(v); node.textContent=String(v);
 const place=i=>`ligne ${Math.floor(i/4)+1}, colonne ${i%4+1}`;
 const colText=m=>(m.cols?` Colonne de ${m.cols.join(' et de ')} retirée.`:'');
 function moveText(m){
-  const who=m.by===role?'Vous avez':"L'autre a";
+  const who=m.by===role?'Vous avez':`${Opp()} a`;
   const what=m.k==='take'?`pris un ${m.in} à la défausse à la place d'un ${m.out}`:m.k==='keep'?`pioché et gardé un ${m.in} à la place d'un ${m.out}`:`défaussé un ${m.tossed} et retourné un ${m.in}`;
   return `${who} ${what} (${place(m.i)}).${colText(m)}`;
 }
@@ -1070,7 +1274,7 @@ function renderGrid(s,r,node,mine){
 function scoreTable(s){
   const t=$('scoreTable'), me=role, oth=other(role); t.textContent='';
   const row=(cells,tag)=>{ const tr=el('tr'); cells.forEach(c=>tr.appendChild(el(tag||'td','',String(c)))); t.appendChild(tr); };
-  row(['Manche','Vous',"L'autre"],'th');
+  row(['Manche','Vous',Opp()],'th');
   s.rounds.forEach(x=>row([x.n,x[me]+(x.doubled&&x.closer===me?' (×2)':''),x[oth]+(x.doubled&&x.closer===oth?' (×2)':'')]));
   row(['Total',s.totals[me],s.totals[oth]],'th');
 }
@@ -1089,24 +1293,24 @@ function render(){
   const mine=isTurn(s,me);
   if(sel&&(!mine||s.mustFlip||(sel.from==='keep')!==(s.drawn!==null))) sel=null;
   let status, sub='', myMove=false;
-  if(over){ status=s.winner==='draw'?'Égalité':s.winner===me?'Victoire':'Défaite'; sub=`Total : vous ${s.totals[me]}, l'autre ${s.totals[oth]}.`; }
+  if(over){ status=s.winner==='draw'?'Égalité':s.winner===me?'Victoire':'Défaite'; sub=`Total : vous ${s.totals[me]}, ${opp()} ${s.totals[oth]}.`; }
   else if(s.phase==='roundEnd'){ status=`Manche ${s.round} terminée`; sub='Touchez « Manche suivante ».'; myMove=true; }
-  else if(s.phase==='flip'){ myMove=flipped(s,me)<2; status=myMove?'Retournez 2 cartes':"L'autre retourne ses cartes"; }
+  else if(s.phase==='flip'){ myMove=flipped(s,me)<2; status=myMove?'Retournez 2 cartes':`${Opp()} retourne ses cartes`; }
   else {
     myMove=mine;
-    status=!mine?"Au tour de l'autre":s.mustFlip?'Retournez une carte cachée':s.drawn!==null?'Placez la carte piochée':'À vous de jouer';
-    if(s.closer) sub=mine?'Dernier tour de la manche.':"L'autre joue son dernier tour.";
+    status=!mine?`Au tour ${de(opp())}`:s.mustFlip?'Retournez une carte cachée':s.drawn!==null?'Placez la carte piochée':'À vous de jouer';
+    if(s.closer) sub=mine?'Dernier tour de la manche.':`${Opp()} joue son dernier tour.`;
   }
   if(!G.box&&!online&&!over) sub+=' Connexion perdue : vos coups partiront à la reconnexion.';
   $('status').textContent=status; $('sub').textContent=sub.trim();
   $('statusCard').dataset.state=over?'over':myMove?'mine':'wait';
-  $('counts').textContent=`Manche ${s.round} · Total : vous ${s.totals[me]}, l'autre ${s.totals[oth]}`;
+  $('counts').textContent=`Manche ${s.round} · Total : vous ${s.totals[me]}, ${opp()} ${s.totals[oth]}`;
 
   const lastOpp=[...s.moves].reverse().find(m=>m.by===oth);
   $('lastBanner').hidden=!lastOpp||between;
-  if(lastOpp) $('lastBanner').textContent=moveText(lastOpp)+(lastOpp.closed?' Tout est retourné chez l\'autre.':'');
+  if(lastOpp) $('lastBanner').textContent=moveText(lastOpp)+(lastOpp.closed?` Tout est retourné chez ${opp()}.`:'');
   const sum=r=>between?'total':'visible';
-  $('oppLab').textContent=`L'autre · ${sum(oth)} ${visibleSum(s,oth)}`;
+  $('oppLab').textContent=`${Opp()} · ${sum(oth)} ${visibleSum(s,oth)}`;
   $('myLab').textContent=`Vous · ${sum(me)} ${visibleSum(s,me)}`;
   renderGrid(s,oth,$('oppGrid'),false);
   renderGrid(s,me,$('grid'),true);
@@ -1121,7 +1325,7 @@ function render(){
   const hand=$('handCard'); hand.hidden=!(mine&&s.drawn!==null); if(!hand.hidden) face(hand,s.drawn);
   let hint='';
   if(s.phase==='play'){
-    if(!mine) hint=s.drawn!==null?"L'autre a une carte en main.":'';
+    if(!mine) hint=s.drawn!==null?`${Opp()} a une carte en main.`:'';
     else if(s.mustFlip) hint='Touchez une de vos cartes cachées.';
     else if(s.drawn!==null) hint=sel?`Remplacer : ${place(sel.i)}`:'Touchez la carte à remplacer.';
     else if(sel) hint=sel.i===null?'Touchez la carte à remplacer.':`Remplacer : ${place(sel.i)}`;
@@ -1136,7 +1340,7 @@ function render(){
   if(between){
     $('endTitle').textContent=status;
     const x=s.rounds[s.rounds.length-1];
-    $('endTxt').textContent=x.doubled?(x.closer===me?'Vous avez terminé sans avoir le plus petit total : il est doublé.':"L'autre a terminé sans avoir le plus petit total : le sien est doublé."):'';
+    $('endTxt').textContent=x.doubled?(x.closer===me?'Vous avez terminé sans avoir le plus petit total : il est doublé.':`${Opp()} a terminé sans avoir le plus petit total : le sien est doublé.`):'';
     scoreTable(s);
     $('btnNext').hidden=over; $('btnRematch').hidden=!over;
     $('btnRematch').textContent=G.rem.me?"En attente de l'autre…":G.rem.opp?"Accepter la revanche":'Revanche';
@@ -1198,6 +1402,7 @@ function showTab(t,keep){
   $('onlineCard').classList.toggle('tab-off',t!=='online'); $('directCard').classList.toggle('tab-off',t!=='direct');
   document.querySelectorAll('#lobbyTabs button').forEach(b=>{ const on=b.dataset.tab===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
   if(keep) store.set(P+'tab',t);
+  $('pseudo').placeholder=t==='direct'?'(optionnel)':'Obligatoire en ligne';
 }
 $('lobbyTabs').onclick=e=>{ const b=e.target.closest('button'); if(b) showTab(b.dataset.tab,true); };
 $('btnPlayNow').onclick=()=>showPage('play');
@@ -1227,7 +1432,9 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)) window.add
 
 wireManual('m',true);
 wireManual('rc',false);
-applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms();
+$('pseudo').value=cleanName(store.get(PSEUDO));
+$('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
+applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite();
 
 </script>
 </body>

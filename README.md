@@ -2,12 +2,17 @@
 
 Jeu de cartes à deux, sur téléphone. Sans lien avec l'éditeur du jeu ; visuels propres à ce dépôt.
 
+## Pseudo et invitations
+
+- Pseudo obligatoire pour jouer en ligne (facultatif en direct), commun à Orapa Mine, Codenames Duo, Skyjo et au menu.
+- Invitation : QR code, lien ou code. Le bouton « Scanner un QR code » ouvre la caméra dans le jeu. Sur iPhone, l'appareil photo ouvre Safari : la page propose alors de copier le code. La lecture du QR code charge au besoin jsQR depuis unpkg.
+
 ## Publier
 
-1. Créer un dépôt public `skyjo`.
+1. Créer un dépôt public `skyjo-duo`.
 2. Déposer à la racine tous les fichiers de l'archive.
 3. Settings, Pages, branche `main`, `/ (root)`.
-4. Adresse : https://simsim-1705.github.io/skyjo/
+4. Adresse : https://simsim-1705.github.io/skyjo-duo/
 
 Firebase : la base et les règles d'Orapa Mine sont réutilisées, rien à changer.
 
