@@ -14,11 +14,15 @@ Jeu de cartes à deux, sur téléphone. Sans lien avec l'éditeur du jeu ; visue
 3. Settings, Pages, branche `main`, `/ (root)`.
 4. Adresse : https://simsim-1705.github.io/skyjo-duo/
 
-Firebase : la base et les règles d'Orapa Mine sont réutilisées, rien à changer.
+Firebase : la base d'Orapa Mine est réutilisée. Pour jouer à trois, publier une fois les règles de `firebase-rules.json` (console Firebase, Realtime Database, Règles).
 
 ## Jouer
 
 En ligne (différé, code de 12 caractères) ou en direct (code court ou échange manuel). Navigation en bas : Accueil, Jouer, Statistiques, Réglages. Cinq touchers sur le titre affichent le mode debug.
+
+## À trois
+
+En ligne seulement (la connexion directe reste à deux). Choisir « 3 » avant « Créer une partie », partager le code ou le QR code, puis « Lancer la partie » quand les deux autres sont dans la salle d'attente. Les trois doivent avoir la dernière version du jeu. Il faut publier les règles de `firebase-rules.json` (ajout de `third`), sinon le troisième joueur est refusé. Si un joueur s'arrête, la partie se bloque et doit être abandonnée.
 
 ## Règles appliquées
 
