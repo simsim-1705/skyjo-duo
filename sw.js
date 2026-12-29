@@ -19,6 +19,10 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? c.match('index.html') : undefined))))
   );
 });
+// Notification reçue du serveur d'envoi, application ouverte ou fermée (aucun coup ni code ne transite).
+self.addEventListener('push', e => {
+  e.waitUntil(self.registration.showNotification('Skyjo', { body: 'Du nouveau dans votre partie.', icon: 'icon-192.png', tag: PREFIX + 'turn', renotify: true }));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {

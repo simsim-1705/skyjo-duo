@@ -120,6 +120,8 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   @keyframes appear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 }
 @media (max-height:700px){#grid .cd{height:54px;min-height:0}#oppGrid .cd{height:26px}.stack .cd{height:60px}}
+#btnPushGame{float:right;width:40px;height:40px;padding:0;border-radius:20px;margin-left:8px;display:flex;align-items:center;justify-content:center}
+#btnPushGame .ic{width:20px;height:20px}
 </style>
 </head>
 <body>
@@ -171,7 +173,7 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   <details class="card" data-page="stats" open><summary>Statistiques</summary><div id="stats"></div><div class="row"><button id="btnStatsReset">Remettre à zéro</button></div></details>
   <div class="card" data-page="set"><h2>Apparence</h2><div class="row"><span class="grow">Thème</span><button id="btnTheme"></button></div></div>
   <div class="card" data-page="set"><h2>Notifications</h2>
-    <p><label><input type="checkbox" id="notifOn">Notification et vibration à mon tour (jeu en arrière-plan)</label></p>
+    <p id="pushSetRow"><label><input type="checkbox" id="pushOn">Me prévenir quand c'est à moi, même application fermée</label></p>
     <p class="muted" id="notifHint"></p>
   </div>
   <div class="card" data-page="set"><h2>Aide</h2><button id="btnHelp2">Règles et commandes</button></div>
@@ -183,12 +185,13 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
     <button id="btnImport">Importer</button><p id="backupMsg"></p>
   </details>
   <details class="card" data-page="set" id="advCard" hidden><summary>Mode debug (tests)</summary>
-    <div class="row"><button id="btnBoxTest">Tester la boîte aux lettres</button></div><p id="testMsg" class="muted" role="status"></p>
+    <div class="row"><button id="btnBoxTest">Tester la boîte aux lettres</button></div><div id="pushTests" hidden><div class="row"><button id="btnPushNow">Notification immédiate</button><button id="btnPushLater">Dans 15 secondes</button></div></div><p id="testMsg" class="muted" role="status"></p>
   </details>
 </section>
 
 <section id="game" hidden>
   <div class="card" id="statusCard">
+    <button id="btnPushGame" hidden></button>
     <div id="status" aria-live="polite"></div>
     <div id="sub"></div>
     <div id="counts" class="muted"></div>
@@ -399,6 +402,12 @@ function replay(deal,events){
   events.slice().sort(evOrder).forEach(e=>apply(s,e));
   return s;
 }
+// Le joueur r a-t-il quelque chose à faire ? (utilisé par le jeu et par le menu)
+function canAct(s,r){
+  if(s.phase==='flip') return flipped(s,r)<2;
+  if(s.phase==='play') return s.turn===r;
+  return s.phase==='roundEnd';
+}
 // ==== LOGIC END
 
 // ==== INTERFACE ET RÉSEAU
@@ -409,7 +418,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null;
 
@@ -449,7 +458,7 @@ const gameMismatch=()=>fatal("Ce n'est pas la même partie",'Les deux sauvegarde
 // Début d'une partie côté créateur : tirage et envoi de la graine.
 function deal(){
   G.deal=makeDeal(); G.events=[]; G.rem={me:false,opp:false}; G.statsDone=false; sel=null;
-  post({t:'setup',r:G.round,deal:G.deal});
+  post({t:'setup',r:G.round,deal:G.deal,ping:G.round>0});
 }
 const makeGid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
@@ -467,6 +476,7 @@ function handleMsg(m){
     if(!G.events.some(x=>x.by===m.e.by&&x.n===m.e.n)) G.events.push(m.e);
   } else if(m.t==='rematch'&&m.r===G.round){
     G.rem.opp=true; maybeRematch();
+  } else if(m.t==='push'){ G.oppPush=typeof m.ep==='string'&&m.ep.length<1000&&m.ep.startsWith('https://')?m.ep:'';
   } else if(m.t==='bye'){ if(G.box) G.box.byeRecv=true; }
   if(!before&&needsMe()) notify();
   render();
@@ -670,7 +680,7 @@ async function boxStart(){
     if(!document.hidden||notifOn()) await boxPoll();
     if(BX===me) me.timer=setTimeout(loop,me.err?6000:(document.hidden?15000:2000));
   };
-  boxFlush(); loop();
+  boxFlush(); loop(); pushSync();
 }
 async function boxFlush(){
   const me=BX; if(!me||!me.key||me.sending||G.lost||!G.box||G.box.gone) return;
@@ -681,6 +691,7 @@ async function boxFlush(){
       const sealed=await boxSeal(me.key,{v:BOXV,ver:VERSION,q:e.q,a:G.lastRecv,p:e.p,t:Date.now()},`${me.rh}|${role}|${k}`);
       if(BX!==me) return;
       await fb('PUT',`/g/${me.rh}/${role}/${k}`,sealed);
+      if(e.p.ping) pushPing();
       if(BX!==me) return;
       G.outbox=G.outbox.filter(x=>x.q!==e.q); G.box.last=Date.now(); me.err=null; save();
     }
@@ -764,6 +775,7 @@ function boxReady(){
 function boxRender(){
   const card=$('boxCard');
   card.hidden=!G.box;
+  pushRender();
   if(!G.box) return;
   const gone=G.box.gone;
   $('boxCodeArea').hidden=!!gone; $('boxCode').textContent=fmtCode(G.box.code);
@@ -826,7 +838,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone'];
+const PERSIST=['gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -904,42 +916,106 @@ function renderStats(){
 }
 $('btnStatsReset').onclick=async()=>{ if(await askConfirm('Effacer les statistiques ?','Effacer')){ store.del(STATS); renderStats(); } };
 
-// ---------- Notifications ----------
-const NOTIF=P+'notif';
-const notifSupported=()=>typeof Notification!=='undefined';
-function notifOn(){ try{ return $('notifOn').checked&&notifSupported()&&Notification.permission==='granted'; }catch(e){ return false; } }
+// ---------- Notifications, même application fermée (serveur d'envoi commun avec Orapa Mine) ----------
+// En local, l'adresse du serveur se donne par ?push=.
+const PUSH_URL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?(new URLSearchParams(location.search).get('push')||''):'https://orapa-push.simon-bignon.workers.dev/';
+const PUSH_KEY='BFXc_9bJ-4isNgnjYH6_DKGcokCrDDeua888altp0yPom-RI77qDKeYWpEoYHl2VcA0ZyuxpDlINQxT4yqvaNxU';
+const PUSH_PREF=P+'push';
+const pushPref=()=>store.get(PUSH_PREF)==='1';
+const pushAble=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const PUSH_NO='Notifications indisponibles ici. Sur iPhone, ouvrez le jeu depuis l\'icône de l\'écran d\'accueil.';
+const notifOn=()=>{ try{ return pushPref()&&Notification.permission==='granted'; }catch(e){ return false; } };
+async function pushSubscribe(){
+  const reg=await navigator.serviceWorker.ready;
+  const raw=Uint8Array.from(atob(PUSH_KEY.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  return await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+}
+async function pushSend(endpoint,later){
+  const r=await fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint,later})});
+  return r.json();
+}
+function pushPing(){
+  const ep=G.oppPush;
+  if(!PUSH_URL||!ep) return;
+  pushSend(ep,false).then(o=>{ if((o.status===404||o.status===410)&&G.oppPush===ep){ G.oppPush=''; save(); } }).catch(()=>{});
+}
+// Annonce à l'autre joueur l'adresse à prévenir, seulement quand elle change.
+async function pushSync(){
+  if(!PUSH_URL||!G.box||G.box.gone) return;
+  const gid=G.gid; let want='';
+  if(notifOn()&&pushAble()){ try{ want=(await pushSubscribe()).endpoint; }catch(e){ return; } }
+  if(G.gid!==gid||!G.box||G.box.gone) return;
+  if(want!==(G.myPush||'')){ G.myPush=want; post({t:'push',ep:want}); commit(); }
+  pushRender();
+}
+const pushIsOn=()=>pushPref()&&!!G.myPush;
+const ICON_BELL='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4"/></svg>';
+const ICON_BELLOFF='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4M3 3l18 18"/></svg>';
+function pushRender(){
+  $('pushOn').checked=notifOn(); $('pushSetRow').hidden=!PUSH_URL;
+  const b=$('btnPushGame');
+  b.hidden=!(PUSH_URL&&G.box&&!G.box.gone&&!G.lost);
+  const on=pushIsOn(), label=on?'Ne plus me prévenir':'Me prévenir quand c\'est à moi';
+  if(b.getAttribute('aria-label')!==label){ b.innerHTML=on?ICON_BELL:ICON_BELLOFF; b.title=label; b.setAttribute('aria-label',label); b.setAttribute('aria-pressed',on); }
+}
+async function pushTurnOff(){
+  store.set(PUSH_PREF,'0');
+  try{ const sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if(sub) await sub.unsubscribe(); }catch(e){}
+  await pushSync(); pushRender(); showToast('Notifications coupées.');
+}
+// À appeler directement depuis un toucher (iPhone).
+async function pushTurnOn(){
+  if(!pushAble()){ showToast(PUSH_NO); pushRender(); return; }
+  try{
+    if(await Notification.requestPermission()!=='granted') showToast('Autorisation refusée : vérifiez les réglages de notification du téléphone.');
+    else { await pushSubscribe(); store.set(PUSH_PREF,'1'); await pushSync(); showToast('Vous serez prévenu quand ce sera à vous, même application fermée.'); }
+  }catch(e){ showToast('Échec : '+(e&&e.message||e)); }
+  pushRender();
+}
+async function pushTest(later){
+  const say=x=>{ $('testMsg').textContent=x; };
+  if(!pushAble()){ say(PUSH_NO); return; }
+  try{
+    if(await Notification.requestPermission()!=='granted'){ say('Autorisation refusée : vérifiez les réglages de notification du téléphone.'); return; }
+    say('Préparation…');
+    const o=await pushSend((await pushSubscribe()).endpoint,later);
+    if(!o.ok) say('Échec de l\'envoi : '+(o.error||('réponse '+o.status)));
+    else say(later?'Demande envoyée. Fermez le jeu maintenant, la notification part dans 15 secondes.':'Envoyée. Elle doit apparaître dans quelques secondes.');
+  }catch(e){ say('Échec : '+(e&&e.message||e)); }
+}
+// Partie en direct : vibration et notification locale quand le jeu est en arrière-plan.
 function notify(){
   if(!document.hidden) return;
   document.title='● À vous · Skyjo';
-  if(!notifOn()) return;
+  if(!notifOn()||(G.box&&PUSH_URL)) return;   // en ligne, le serveur s'en charge
   try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
-  const title='Skyjo', opts={body:"C'est à vous.",tag:P+'turn',renotify:true,icon:'icon-192.png',vibrate:[200,100,200]};
-  const fallback=()=>{ try{ new Notification(title,opts); }catch(e){} };
-  if(navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(title,opts):fallback()).catch(fallback);
-  else fallback();
+  if(navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r=>r&&r.showNotification('Skyjo',{body:"C'est à vous.",tag:P+'turn',renotify:true,icon:'icon-192.png'})).catch(()=>{});
 }
 function notifInit(){
-  const el=$('notifOn'), hint=$('notifHint');
-  if(!notifSupported()){ el.disabled=true; hint.textContent="Non disponible dans ce navigateur. Sur iPhone, installez d'abord l'application."; return; }
-  el.checked=store.get(NOTIF)==='1'&&Notification.permission==='granted';
-  el.onchange=async()=>{
-    if(el.checked){
-      let perm=Notification.permission;
-      if(perm==='default'){ try{ perm=await Notification.requestPermission(); }catch(e){} }
-      if(perm!=='granted'){ el.checked=false; hint.textContent="L'autorisation n'a pas été accordée."; }
-    }
-    store.set(NOTIF,el.checked?'1':'0');
-  };
+  if(!pushAble()) $('notifHint').textContent=PUSH_NO;
+  $('btnPushGame').onclick=()=>pushIsOn()?pushTurnOff():pushTurnOn();
+  $('pushOn').onchange=()=>$('pushOn').checked?pushTurnOn():pushTurnOff();
+  $('btnPushNow').onclick=()=>pushTest(false); $('btnPushLater').onclick=()=>pushTest(true);
+  $('pushTests').hidden=!PUSH_URL;
+  pushRender();
 }
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ document.title='Skyjo'; boxFlush(); boxPoll(); } });
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) return;
+  document.title='Skyjo'; boxFlush(); boxPoll();
+  if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r=>r&&r.getNotifications&&r.getNotifications({tag:P+'turn'})).then(l=>(l||[]).forEach(n=>n.close())).catch(()=>{});
+});
 window.addEventListener('online',()=>{ boxFlush(); boxPoll(); });
 
 // ---------- Actions ----------
 function act(e){
   const s=state(); if(!s||G.lost) return false;
   Object.assign(e,{by:role,n:1+G.events.reduce((m,x)=>Math.max(m,x.n),0),t:Date.now()});
+  const oth=other(role), had=canAct(s,oth);
   if(!apply(s,e)) return false;
-  G.events.push(e); post({t:'ev',r:G.round,e}); sel=null; commit(); render();
+  const after=s;
+  // Prévenir l'autre seulement quand ce coup lui donne la main, termine la partie, ou l'attend.
+  const ping=(!had&&canAct(after,oth))||after.phase==='end'||(e.k==='next'||(e.k==='flip'&&flipped(after,role)===2&&flipped(after,oth)<2));
+  G.events.push(e); post({t:'ev',r:G.round,e,ping}); sel=null; commit(); render();
   return true;
 }
 const tapCard=i=>{
@@ -958,7 +1034,7 @@ $('btnToss').onclick=()=>{ sel=null; act({k:'toss'}); };
 $('btnNext').onclick=()=>{ const s=state(); if(s) act({k:'next',round:s.round}); };
 $('btnRematch').onclick=()=>{
   if(G.rem.me) return;
-  G.rem.me=true; post({t:'rematch',r:G.round}); commit(); maybeRematch(); render();
+  G.rem.me=true; post({t:'rematch',r:G.round,ping:!G.rem.opp}); commit(); maybeRematch(); render();
 };
 
 // ---------- Rendu ----------
