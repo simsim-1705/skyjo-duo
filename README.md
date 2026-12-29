@@ -1,1 +1,24 @@
-# skyjo-duo
+# Skyjo (version personnelle non officielle)
+
+Jeu de cartes à deux, sur téléphone. Sans lien avec l'éditeur du jeu ; visuels propres à ce dépôt.
+
+## Publier
+
+1. Créer un dépôt public `skyjo`.
+2. Déposer à la racine tous les fichiers de l'archive.
+3. Settings, Pages, branche `main`, `/ (root)`.
+4. Adresse : https://simsim-1705.github.io/skyjo/
+
+Firebase : la base et les règles d'Orapa Mine sont réutilisées, rien à changer.
+
+## Jouer
+
+En ligne (différé, code de 12 caractères) ou en direct (code court ou échange manuel). Navigation en bas : Accueil, Jouer, Statistiques, Réglages. Cinq touchers sur le titre affichent le mode debug.
+
+## Règles appliquées
+
+150 cartes de -2 à 12, 12 cartes par joueur en 4 colonnes, 2 retournées au départ. Défausse : échange obligatoire. Pioche : garder, ou défausser puis retourner une carte. Colonne de trois valeurs identiques retirée. Dernier tour quand un joueur a tout retourné ; son total positif est doublé s'il n'est pas strictement le plus bas. Fin à 100 points, le plus bas gagne. Les lignes identiques ne comptent pas.
+
+## Limite
+
+Les deux téléphones connaissent la pioche et les cartes cachées (elles découlent d'une graine partagée). Rien ne les affiche, mais un joueur qui bricole le navigateur pourrait les lire.

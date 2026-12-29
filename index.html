@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a" id="themeColor">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Skyjo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Jeu de cartes à deux.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Skyjo</title>
+<script>try{var t=localStorage.getItem('skyjo-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>
+[hidden]{display:none!important}
+:root{--bg:#0f172a;--panel:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--onaccent:#0f172a;--field:#0b1220;--err:#fca5a5;
+ --beige:#4a4234;--beigetx:#f5ecd9;--vert:#14532d;--verttx:#dcfce7;--noir:#05070c;--noirtx:#fff;--trouve:#16a34a;--trouvetx:#04170b}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#eef2f7;--panel:#fff;--line:#cbd5e1;--text:#0f172a;--muted:#475569;--accent:#0369a1;--onaccent:#fff;--field:#f8fafc;--err:#b91c1c;
+ --beige:#f3e8d0;--beigetx:#2b2416;--vert:#bbf7d0;--verttx:#052e16;--noir:#1f2937;--noirtx:#fff;--trouve:#15803d;--trouvetx:#fff}}
+:root[data-theme=light]{--bg:#eef2f7;--panel:#fff;--line:#cbd5e1;--text:#0f172a;--muted:#475569;--accent:#0369a1;--onaccent:#fff;--field:#f8fafc;--err:#b91c1c;
+ --beige:#f3e8d0;--beigetx:#2b2416;--vert:#bbf7d0;--verttx:#052e16;--noir:#1f2937;--noirtx:#fff;--trouve:#15803d;--trouvetx:#fff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,sans-serif;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+h1{font-size:20px;margin:0}
+h2{font-size:13px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.topbtns{display:flex;gap:6px;margin-left:auto}
+.topbtns button{height:36px;min-width:36px;border-radius:18px;padding:0 10px}
+button,.btn{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
+button.main{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.4}
+input,select,textarea{font:inherit;font-size:16px;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea{width:100%;font-size:13px}
+input[type=checkbox]{width:auto;margin-right:8px}
+input[type=number]{width:72px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+details>summary{cursor:pointer;color:var(--muted)}
+#status{font-size:17px;font-weight:600}
+.sk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 auto}
+#grid{max-width:300px}
+#oppGrid{max-width:196px;gap:4px}
+.cd{position:relative;height:64px;min-width:0;padding:0;border-radius:10px;font-weight:800;font-size:24px;display:flex;align-items:center;justify-content:center;border:2px solid transparent}
+#oppGrid .cd{height:30px;font-size:14px;border-radius:6px;min-height:0;border-width:1px}
+.cd:disabled{opacity:1;cursor:default}
+.cd.down{background:repeating-linear-gradient(45deg,#33486b 0 5px,#2a3b59 5px 10px);color:#cbd5e1;border-color:#4b6290}
+.cd.gone{background:none;border:1px dashed var(--line);color:var(--muted);font-size:13px}
+.cd.v-neg{background:#3730a3;color:#fff}.cd.v-zero{background:#7dd3fc;color:#082f49}.cd.v-low{background:#86efac;color:#052e16}
+.cd.v-mid{background:#fde047;color:#2b2400}.cd.v-high{background:#b91c1c;color:#fff}
+.cd.can{box-shadow:0 0 0 2px var(--accent)}
+.cd.sel{box-shadow:0 0 0 4px var(--accent)}
+.cd.last{outline:3px dashed var(--text);outline-offset:1px}
+.boardLab{display:flex;justify-content:center;gap:8px;font-size:12px;color:var(--muted);margin:2px 0 4px}
+#piles{display:flex;gap:10px;align-items:stretch;margin:8px 0}
+.stack{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted)}
+.stack .cd{width:54px;height:70px}
+#turnInfo{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:13px}
+#turnInfo button{width:100%}
+#handRow{display:flex;gap:8px;align-items:center}
+#handCard{width:44px;height:56px;flex:none;font-size:20px}
+#lastBanner{padding:8px 12px;font-size:13px}
+#scoreTable{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}
+#scoreTable td,#scoreTable th{padding:3px 4px;text-align:center;border-bottom:1px solid rgba(255,255,255,.25)}
+#log{margin:0;padding-left:20px}
+#log li{margin:4px 0}
+#dlg,#help{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:520px;width:100%;max-height:88vh;overflow:auto}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:70;background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;width:max-content;max-width:92vw;text-align:center}
+#boxCode{font:600 20px ui-monospace,monospace;letter-spacing:1px;user-select:text;-webkit-user-select:text}
+#counts{font-size:13px}
+/* Navigation et identité, communes avec Orapa Mine */
+.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body[data-page=home] #lobby [data-page]:not([data-page=home]),body[data-page=play] #lobby [data-page]:not([data-page=play]),
+body[data-page=stats] #lobby [data-page]:not([data-page=stats]),body[data-page=set] #lobby [data-page]:not([data-page=set]){display:none!important}
+#lobby .tab-off{display:none!important}
+main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding:4px 0 calc(6px + env(safe-area-inset-bottom))}
+#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;font-size:11px;color:var(--muted);padding:6px 0}
+#nav button .ic{width:22px;height:22px}
+#nav button.on{color:var(--accent);font-weight:700}
+#btnHome{display:none!important}
+#toast{bottom:92px}
+.top{justify-content:flex-start}
+.logo{border-radius:9px;flex:none}
+.card{border-radius:18px}
+button{border-radius:12px}
+h2{font-size:11px;letter-spacing:.08em;font-weight:700}
+.tabs{display:flex;gap:8px;margin:0 0 12px}
+.tabs button{flex:1;border-radius:18px}
+.tabs button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--panel));font-weight:700}
+.card.hero{background:linear-gradient(145deg,#0b2a4a,#155e75 55%,#3f7d4f);color:#fff;border:0;padding:18px}
+.heroLab{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#bae6fd}
+.heroTitle{font-size:21px;font-weight:800;margin-top:4px}
+.heroText{color:#e0f2fe;font-size:13px;margin:4px 0 0}
+.heroCards{display:flex;gap:8px;margin:14px 0}
+.heroCards i{flex:1;height:52px;font-style:normal;font-size:20px}
+.heroBtn{width:100%;border:0;border-radius:14px;padding:13px;font-weight:700;background:#fff;color:#082f49}
+#endCard{text-align:center}
+#endCard img{border-radius:14px}
+#endCard .heroBtn{margin-top:12px}
+#endCard .row{justify-content:center}
+#endCard .row button{background:transparent;color:#fff;border-color:#bae6fd}
+#statusCard[data-state=over] #status,#statusCard[data-state=over] #sub{display:none}
+#splash{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0f172a;color:#fff;font-size:22px;pointer-events:none}
+#splash img{border-radius:26px}
+#statusCard[data-state=mine]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+#statusCard[data-state=mine] #status::before,#statusCard[data-state=wait] #status::before,#statusCard[data-state=over] #status::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:8px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+#statusCard[data-state=mine]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 3l15 9-15 9z'/%3E%3C/svg%3E")}
+#statusCard[data-state=wait]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2h14v3l-5 7 5 7v3H5v-3l5-7-5-7z'/%3E%3C/svg%3E")}
+#statusCard[data-state=over]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v2h14l-4 5 4 5H6v8H4z'/%3E%3C/svg%3E")}
+@media (prefers-reduced-motion:no-preference){
+  #lobby>[data-page],#game,#endCard{animation:appear .22s ease-out}
+  @keyframes appear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+@media (max-height:700px){#grid .cd{height:54px;min-height:0}#oppGrid .cd{height:26px}.stack .cd{height:60px}}
+</style>
+</head>
+<body>
+<main>
+<div id="splash" aria-hidden="true"><img src="icon-192.png" alt="" width="112" height="112"><b>Skyjo</b></div>
+<div class="top">
+  <img class="logo" src="icon-192.png" alt="" width="34" height="34"><h1>Skyjo</h1>
+  <div class="topbtns"><button id="btnGames" hidden>Jeux</button><button id="btnHome" hidden>Accueil</button><button id="btnHelp" aria-label="Aide">?</button></div>
+</div>
+
+<section id="lobby">
+  <div class="card" id="resumeCard" data-page="home" hidden>
+    <h2>Partie sauvegardée</h2><p id="resumeInfo"></p>
+    <div class="row"><button class="main" id="btnResume">Reprendre la partie</button><button id="btnDropSave">Supprimer</button></div>
+  </div>
+  <div class="card hero" data-page="home">
+    <div class="heroLab">Jeu de cartes à deux</div>
+    <div class="heroTitle">Le moins de points possible</div>
+    <p class="heroText">Échangez vos cartes, videz des colonnes, et fermez au bon moment.</p>
+    <div class="heroCards" aria-hidden="true"><i class="cd v-neg">-2</i><i class="cd v-zero">0</i><i class="cd v-low">3</i><i class="cd v-mid">7</i><i class="cd v-high">12</i></div>
+    <button class="heroBtn" id="btnPlayNow">Jouer</button>
+  </div>
+  <div class="card" id="installBox" data-page="home" hidden><p id="installTxt"></p><button id="btnInstall" hidden>Installer l'application</button></div>
+  <p class="muted" data-page="home">Version personnelle non officielle, sans lien avec l'éditeur du jeu.</p>
+  <div class="tabs" id="lobbyTabs" data-page="play" role="tablist"><button data-tab="online" role="tab">En ligne</button><button data-tab="direct" role="tab">En direct</button></div>
+  <div class="card" id="onlineCard" data-page="play">
+    <h2>Partie en ligne</h2>
+    <p class="muted">Chacun joue quand il veut. Un code de 12 caractères, donné une seule fois.</p>
+    <div class="row"><button class="main" id="btnBoxHost">Créer une partie</button></div>
+    <div class="row"><input id="boxCodeIn" class="grow" placeholder="Code de l'autre" autocapitalize="characters" autocomplete="off"><button id="btnBoxJoin">Rejoindre</button></div>
+    <p id="boxLobbyMsg" class="muted"></p>
+  </div>
+  <div class="card" id="directCard" data-page="play">
+    <h2>Partie en direct</h2>
+    <p class="muted">Les deux joueurs sont connectés en même temps.</p>
+    <div class="row"><button id="btnHost">Créer un code court</button></div>
+    <div class="row"><input id="codeIn" class="grow" placeholder="Code à 4 caractères" maxlength="4" autocapitalize="characters" autocomplete="off"><button id="btnJoin">Rejoindre</button></div>
+    <p id="lobbyMsg" class="muted"></p>
+    <details id="manual"><summary>Secours : échange manuel de codes</summary>
+      <p><b>Créateur</b></p>
+      <div class="row"><button id="mHostBtn">1. Créer l'invitation</button></div>
+      <textarea id="mOffer" rows="3" readonly></textarea><button data-copy="mOffer">Copier l'invitation</button>
+      <textarea id="mAnsIn" rows="3" placeholder="Collez ici la réponse"></textarea><button id="mHostEnd">2. Valider la réponse</button>
+      <p><b>Invité</b></p>
+      <textarea id="mOfferIn" rows="3" placeholder="Collez ici l'invitation"></textarea><button id="mJoinBtn">Créer la réponse</button>
+      <textarea id="mAns" rows="3" readonly></textarea><button data-copy="mAns">Copier la réponse</button>
+    </details>
+  </div>
+  <details class="card" data-page="stats" open><summary>Statistiques</summary><div id="stats"></div><div class="row"><button id="btnStatsReset">Remettre à zéro</button></div></details>
+  <div class="card" data-page="set"><h2>Apparence</h2><div class="row"><span class="grow">Thème</span><button id="btnTheme"></button></div></div>
+  <div class="card" data-page="set"><h2>Notifications</h2>
+    <p><label><input type="checkbox" id="notifOn">Notification et vibration à mon tour (jeu en arrière-plan)</label></p>
+    <p class="muted" id="notifHint"></p>
+  </div>
+  <div class="card" data-page="set"><h2>Aide</h2><button id="btnHelp2">Règles et commandes</button></div>
+  <details class="card" id="backupCard" data-page="set"><summary>Importer ou exporter une sauvegarde</summary>
+    <p class="muted">Attention : la sauvegarde contient les cartes cachées. Ne l'ouvrez pas et ne l'envoyez pas à l'autre joueur.</p>
+    <div class="row"><button id="btnExport">Exporter</button><button id="btnExportCopy">Copier le texte</button></div>
+    <div class="row"><label class="grow">Fichier <input type="file" id="impFile" accept=".json,application/json"></label></div>
+    <textarea id="impText" rows="3" placeholder="Ou collez le texte d'une sauvegarde"></textarea>
+    <button id="btnImport">Importer</button><p id="backupMsg"></p>
+  </details>
+  <details class="card" data-page="set" id="advCard" hidden><summary>Mode debug (tests)</summary>
+    <div class="row"><button id="btnBoxTest">Tester la boîte aux lettres</button></div><p id="testMsg" class="muted" role="status"></p>
+  </details>
+</section>
+
+<section id="game" hidden>
+  <div class="card" id="statusCard">
+    <div id="status" aria-live="polite"></div>
+    <div id="sub"></div>
+    <div id="counts" class="muted"></div>
+  </div>
+
+  <div id="board" hidden>
+    <div class="card hero" id="endCard" hidden>
+      <div class="heroTitle" id="endTitle"></div><p class="heroText" id="endTxt"></p>
+      <table id="scoreTable"></table>
+      <button class="heroBtn" id="btnNext">Manche suivante</button>
+      <button class="heroBtn" id="btnRematch">Revanche</button>
+    </div>
+    <div id="lastBanner" class="card" role="status" hidden></div>
+    <div class="boardLab" id="oppLab"></div>
+    <div id="oppGrid" class="sk"></div>
+    <div id="piles">
+      <div class="stack"><button class="cd down" id="btnPile" aria-label="Pioche">?</button><span id="pileN"></span></div>
+      <div class="stack"><button class="cd" id="btnTop"></button><span>Défausse</span></div>
+      <div id="turnInfo">
+        <div id="handRow"><div class="cd" id="handCard" hidden></div><span id="hint"></span></div>
+        <button class="main" id="btnOk" hidden></button>
+        <button id="btnToss" hidden>Défausser cette carte</button>
+        <button id="btnCancel" hidden>Annuler</button>
+      </div>
+    </div>
+    <div class="boardLab" id="myLab"></div>
+    <div id="grid" class="sk"></div>
+    <details class="card" id="scoreBox" style="margin-top:12px"><summary>Cette manche, coup par coup</summary><ol id="log"></ol></details>
+  </div>
+
+  <div class="card" id="boxCard" hidden>
+    <h2>Partie en ligne</h2>
+    <div id="boxCodeArea"><div>Code : <span id="boxCode"></span></div><div class="row"><button id="btnBoxCopy">Copier le code</button><button id="btnBoxShare" hidden>Partager</button><button id="btnBoxSync">Actualiser</button></div></div>
+    <p id="boxStat" class="muted"></p>
+    <button id="btnBoxBye"></button>
+  </div>
+  <details class="card" id="reconCard"><summary id="reconSum">Connexion directe</summary>
+    <p class="muted" id="reconTxt"></p>
+    <div class="row"><button id="btnRecon">Se reconnecter par code court</button></div>
+    <p><b>Créateur</b></p>
+    <button id="rcHostBtn">1. Créer l'invitation</button><textarea id="rcOffer" rows="2" readonly></textarea><button data-copy="rcOffer">Copier</button>
+    <textarea id="rcAnsIn" rows="2" placeholder="Réponse reçue"></textarea><button id="rcHostEnd">2. Valider la réponse</button>
+    <p><b>Invité</b></p>
+    <textarea id="rcOfferIn" rows="2" placeholder="Invitation reçue"></textarea><button id="rcJoinBtn">Créer la réponse</button>
+    <textarea id="rcAns" rows="2" readonly></textarea><button data-copy="rcAns">Copier</button>
+    <p id="rcMsg"></p>
+  </details>
+  <details class="card"><summary>Sauvegarde de cette partie</summary>
+    <p class="muted">La sauvegarde contient les cartes cachées. Ne l'envoyez pas à l'autre joueur.</p>
+    <div class="row"><button id="btnExportGame">Exporter la sauvegarde</button><button id="btnExportGameCopy">Copier le texte</button></div>
+  </details>
+</section>
+</main>
+<nav id="nav"><button data-page="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>Accueil</span></button><button data-page="play"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Jouer</span></button><button data-page="stats"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Statistiques</span></button><button data-page="set"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Réglages</span></button></nav>
+
+<div id="dlg" hidden><div class="box"><p id="dlgText"></p><div class="row"><button class="main" id="dlgOk">OK</button><button id="dlgCancel">Annuler</button></div></div></div>
+<div id="help" hidden><div class="box">
+  <h2>Aide</h2>
+  <p>Chacun a 12 cartes en 4 colonnes, presque toutes cachées. Il faut avoir le total le plus bas. Les cartes vont de -2 à 12.</p>
+  <p><b>Début de manche</b> : retournez 2 cartes. À la première manche, la plus forte somme commence.</p>
+  <p><b>À votre tour</b>, au choix :</p>
+  <ul>
+    <li>Toucher la <b>défausse</b>, puis la carte à remplacer (cachée ou visible), et valider.</li>
+    <li>Toucher la <b>pioche</b>. Gardez la carte en touchant celle qu'elle remplace, ou défaussez-la puis retournez une carte cachée.</li>
+  </ul>
+  <p>Trois cartes visibles identiques dans une colonne sont retirées.</p>
+  <p><b>Fin de manche</b> : quand un joueur a tout retourné, l'autre joue un dernier tour. Si celui qui a terminé n'a pas strictement le plus petit total, son total est doublé (s'il est positif).</p>
+  <p>La partie s'arrête quand un joueur atteint 100 points. Le plus petit total gagne.</p>
+  <button class="main" id="helpClose">Fermer</button>
+</div></div>
+<div id="toast" hidden></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
+<script>
+// ==== LOGIC START
+// Moteur de règles, sans accès à la page. Les deux appareils rejouent la même liste d'événements
+// et obtiennent le même état. Toutes les donnes découlent d'une graine partagée au début de la partie.
+const other=r=>r==='host'?'guest':'host';
+const ROLES=['host','guest'];
+const LIMIT=100;
+function randInt(n,rnd){
+  if(rnd) return Math.floor(rnd()*n);
+  const lim=4294967296-(4294967296%n), a=new Uint32Array(1);
+  do{ crypto.getRandomValues(a); }while(a[0]>=lim);
+  return a[0]%n;
+}
+function shuffle(a,rnd){ for(let i=a.length-1;i>0;i--){const j=randInt(i+1,rnd);[a[i],a[j]]=[a[j],a[i]];} return a; }
+// Générateur reproductible (mulberry32).
+function prng(seed){
+  let a=seed>>>0;
+  return ()=>{ a=(a+0x6D2B79F5)>>>0; let t=a; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; };
+}
+const makeDeal=rnd=>({seed:randInt(2147483647,rnd)});
+// 150 cartes : cinq -2, dix -1, quinze 0, dix de chaque valeur de 1 à 12.
+function fullDeck(){
+  const d=[];
+  [[-2,5],[-1,10],[0,15]].forEach(([v,n])=>{ for(let i=0;i<n;i++) d.push(v); });
+  for(let v=1;v<=12;v++) for(let i=0;i<10;i++) d.push(v);
+  return d;
+}
+function startRound(s,n){
+  s.round=n; s.rnd=prng((s.seed+Math.imul(n,2654435761))>>>0);
+  const deck=shuffle(fullDeck(),s.rnd);
+  ROLES.forEach(r=>{ s.grid[r]=deck.splice(0,12).map(v=>({v,up:false,gone:false})); });
+  s.discard=[deck.pop()]; s.pile=deck;
+  s.phase='flip'; s.turn=null; s.drawn=null; s.mustFlip=false; s.closer=null; s.moves=[];
+}
+function initState(deal){
+  const s={seed:deal.seed,grid:{},totals:{host:0,guest:0},rounds:[],starter:null,winner:null};
+  startRound(s,1);
+  return s;
+}
+const hidden=(s,r)=>s.grid[r].filter(c=>!c.up&&!c.gone).length;
+const flipped=(s,r)=>s.grid[r].filter(c=>c.up).length;
+const visibleSum=(s,r)=>s.grid[r].reduce((t,c)=>t+(c.up&&!c.gone?c.v:0),0);
+const isTurn=(s,r)=>s.phase==='play'&&s.turn===r;
+const canFlipStart=(s,r,i)=>s.phase==='flip'&&flipped(s,r)<2&&!!s.grid[r][i]&&!s.grid[r][i].up;
+const canDraw=(s,r)=>isTurn(s,r)&&s.drawn===null&&!s.mustFlip;
+const canTake=(s,r)=>canDraw(s,r)&&s.discard.length>0;
+const slot=(s,r,i)=>Number.isInteger(i)&&!!s.grid[r][i]&&!s.grid[r][i].gone;
+// Une colonne de trois cartes visibles identiques est retirée et posée sur la défausse.
+function clearColumns(s,r){
+  const g=s.grid[r], out=[];
+  for(let c=0;c<4;c++){
+    const col=[g[c],g[c+4],g[c+8]];
+    if(col.every(x=>x.up&&!x.gone&&x.v===col[0].v)){
+      col.forEach(x=>{ x.gone=true; s.discard.push(x.v); });
+      out.push(col[0].v);
+    }
+  }
+  return out;
+}
+function endRound(s){
+  ROLES.forEach(r=>{ s.grid[r].forEach(c=>{ if(!c.gone) c.up=true; }); clearColumns(s,r); });
+  const raw={host:visibleSum(s,'host'),guest:visibleSum(s,'guest')}, k=s.closer;
+  // Le joueur qui a terminé doit avoir strictement le plus petit total, sinon son total positif double.
+  const doubled=raw[k]>0&&raw[k]>=raw[other(k)];
+  const pts={host:raw.host,guest:raw.guest}; if(doubled) pts[k]*=2;
+  ROLES.forEach(r=>{ s.totals[r]+=pts[r]; });
+  s.rounds.push({n:s.round,host:pts.host,guest:pts.guest,closer:k,doubled});
+  s.starter=k; s.turn=null;
+  if(s.totals.host>=LIMIT||s.totals.guest>=LIMIT){
+    s.phase='end';
+    s.winner=s.totals.host===s.totals.guest?'draw':s.totals.host<s.totals.guest?'host':'guest';
+  } else s.phase='roundEnd';
+}
+function endTurn(s,r,move){
+  const cols=clearColumns(s,r);
+  if(cols.length) move.cols=cols;
+  s.moves.push(move); s.drawn=null; s.mustFlip=false;
+  if(s.closer){ endRound(s); return; }       // c'était le dernier tour de l'autre
+  if(hidden(s,r)===0){ s.closer=r; move.closed=true; }
+  s.turn=other(r);
+}
+function replaceCard(s,r,i,v){
+  const c=s.grid[r][i], old=c.v;
+  c.v=v; c.up=true; s.discard.push(old);
+  return old;
+}
+function apply(s,e){
+  const r=e.by;
+  if((r!=='host'&&r!=='guest')||s.phase==='end') return false;
+  switch(e.k){
+    case 'flip':
+      if(!canFlipStart(s,r,e.i)) return false;
+      s.grid[r][e.i].up=true;
+      if(flipped(s,'host')===2&&flipped(s,'guest')===2){
+        const h=visibleSum(s,'host'), g=visibleSum(s,'guest');
+        // Manche 1 : la plus forte somme commence (égalité : tirage). Ensuite : celui qui a terminé la manche.
+        s.turn=s.starter||(h>g?'host':g>h?'guest':(s.seed%2?'guest':'host'));
+        s.phase='play';
+      }
+      return true;
+    case 'draw':
+      if(!canDraw(s,r)) return false;
+      if(!s.pile.length){ const top=s.discard.pop(); s.pile=shuffle(s.discard,s.rnd); s.discard=top===undefined?[]:[top]; }
+      s.drawn=s.pile.pop();
+      return true;
+    case 'take': {
+      if(!canTake(s,r)||!slot(s,r,e.i)) return false;
+      const v=s.discard.pop(), out=replaceCard(s,r,e.i,v);
+      endTurn(s,r,{by:r,k:'take',i:e.i,in:v,out}); return true;
+    }
+    case 'keep': {
+      if(!isTurn(s,r)||s.drawn===null||!slot(s,r,e.i)) return false;
+      const v=s.drawn, out=replaceCard(s,r,e.i,v);
+      endTurn(s,r,{by:r,k:'keep',i:e.i,in:v,out}); return true;
+    }
+    case 'toss':
+      if(!isTurn(s,r)||s.drawn===null||hidden(s,r)===0) return false;
+      s.discard.push(s.drawn); s.drawn=null; s.mustFlip=true;
+      return true;
+    case 'turn': {
+      if(!isTurn(s,r)||!s.mustFlip||!slot(s,r,e.i)||s.grid[r][e.i].up) return false;
+      s.grid[r][e.i].up=true;
+      endTurn(s,r,{by:r,k:'turn',i:e.i,in:s.grid[r][e.i].v,tossed:s.discard[s.discard.length-1]}); return true;
+    }
+    case 'next':
+      if(s.phase!=='roundEnd'||e.round!==s.round) return false;
+      startRound(s,s.round+1); return true;
+  }
+  return false;
+}
+const ROLE_ORDER={host:0,guest:1};
+const evOrder=(a,b)=>(a.n-b.n)||(a.t-b.t)||(ROLE_ORDER[a.by]-ROLE_ORDER[b.by]);
+function replay(deal,events){
+  const s=initState(deal);
+  events.slice().sort(evOrder).forEach(e=>apply(s,e));
+  return s;
+}
+// ==== LOGIC END
+
+// ==== INTERFACE ET RÉSEAU
+const $=id=>document.getElementById(id);
+const VERSION='save-1';
+const P='skyjo-';
+const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);return true;}catch(e){return false;}},del:k=>{try{localStorage.removeItem(k);}catch(e){}}};
+const SLOT=new URLSearchParams(location.search).get('slot')||'';
+const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
+
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},box:null,p2p:null,statsDone:false,lost:false});
+let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
+let sel=null;
+
+const state=()=>G.deal?replay(G.deal,G.events):null;
+// ---------- Messages et confirmations dans la page ----------
+let toastTimer=null;
+function showToast(t){ const el=$('toast'); el.textContent=t; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{el.hidden=true;},5000); }
+function askConfirm(text,okLabel){
+  return new Promise(res=>{
+    $('dlgText').textContent=text; $('dlgOk').textContent=okLabel||'OK'; $('dlg').hidden=false;
+    const done=v=>{ $('dlg').hidden=true; res(v); };
+    $('dlgOk').onclick=()=>done(true); $('dlgCancel').onclick=()=>done(false);
+  });
+}
+
+// ---------- Messagerie fiable (reprise d'Orapa Mine) ----------
+// Chaque message porte un numéro (q) et l'acquittement du dernier reçu (a). L'état et la file d'envoi sont
+// sauvegardés AVANT tout envoi ; les messages déjà traités sont ignorés.
+function post(p){ G.outbox.push({q:++G.seqOut,p}); }
+function flush(){
+  if(G.lost) return;
+  if(G.box){ boxFlush(); return; }
+  if(!(conn&&conn.open&&online&&helloSent&&helloOk)) return;
+  for(const e of G.outbox){
+    if(e.q<=sentUpTo) continue;
+    try{ conn.send({q:e.q,a:G.lastRecv,p:e.p}); sentUpTo=e.q; }catch(err){ console.error(err); return; }
+  }
+}
+function commit(){ save(); flush(); }
+const pruneOutbox=a=>{ G.outbox=G.outbox.filter(e=>e.q>a); };
+const control=m=>{ if(conn&&conn.open){ try{conn.send(m);}catch(e){console.error(e);} } };
+function sendHello(re){ control({c:'hello',v:VERSION,gid:G.gid,fresh:!connMet,recv:G.lastRecv,re:!!re}); helloSent=true; }
+function fatal(title,text){ G.lost=true; render(); $('status').textContent=title; $('sub').textContent=text; }
+const versionMismatch=v=>fatal('Versions différentes',`Vous utilisez la version ${VERSION}, l'autre ${v||'une version inconnue'}. Rechargez les deux pages.`);
+const gameMismatch=()=>fatal("Ce n'est pas la même partie",'Les deux sauvegardes ne correspondent pas. Revenez à l\'accueil.');
+
+// Début d'une partie côté créateur : tirage et envoi de la graine.
+function deal(){
+  G.deal=makeDeal(); G.events=[]; G.rem={me:false,opp:false}; G.statsDone=false; sel=null;
+  post({t:'setup',r:G.round,deal:G.deal});
+}
+const makeGid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+function needsMe(){
+  const s=state(); if(!s) return false;
+  if(s.phase==='flip') return flipped(s,role)<2;
+  if(s.phase==='play') return s.turn===role;
+  return s.phase==='roundEnd';
+}
+function handleMsg(m){
+  const before=needsMe();
+  if(m.t==='setup'&&m.r>=G.round&&m.deal&&Number.isInteger(m.deal.seed)){
+    G.round=m.r; G.deal=m.deal; G.events=[]; G.rem={me:false,opp:false}; G.statsDone=false; sel=null;
+  } else if(m.t==='ev'&&m.r===G.round&&m.e){
+    if(!G.events.some(x=>x.by===m.e.by&&x.n===m.e.n)) G.events.push(m.e);
+  } else if(m.t==='rematch'&&m.r===G.round){
+    G.rem.opp=true; maybeRematch();
+  } else if(m.t==='bye'){ if(G.box) G.box.byeRecv=true; }
+  if(!before&&needsMe()) notify();
+  render();
+}
+// La donne de la revanche est tirée par l'autre joueur, à tour de rôle.
+function maybeRematch(){
+  if(!(G.rem.me&&G.rem.opp)) return;
+  if(role!==((G.round+1)%2?'guest':'host')) return;
+  G.round++; deal(); commit(); render();
+}
+function handleControl(m){
+  if(m.c!=='hello') return;
+  if(m.v!==VERSION){ versionMismatch(m.v); return; }
+  if(G.gid&&m.gid&&G.gid!==m.gid){ gameMismatch(); return; }
+  if(!G.gid){ if(m.gid&&m.fresh) G.gid=m.gid; else if(m.gid){ gameMismatch(); return; } }
+  else if(!m.gid&&connMet){ gameMismatch(); return; }
+  helloOk=true; G.met=true;
+  pruneOutbox(m.recv|0); sentUpTo=m.recv|0;
+  if(m.re&&helloSent) sendHello();
+  commit(); render();
+}
+function onIncoming(m){
+  if(!m) return;
+  if(m.c){ handleControl(m); return; }
+  if(typeof m.q!=='number'||G.lost) return;
+  pruneOutbox(m.a|0);
+  if(m.q<=G.lastRecv) return;
+  if(m.q!==G.lastRecv+1){ sendHello(); return; }
+  G.lastRecv=m.q;
+  try{ handleMsg(m.p); }catch(e){ console.error(e); showToast('Erreur interne : '+e.message); }
+  commit();
+}
+
+// ---------- Connexion directe ----------
+function attach(c){
+  if(conn&&conn!==c){ const old=conn; conn=null; try{old.close&&old.close();}catch(e){} }
+  conn=c; helloOk=false; online=false; helloSent=false; sentUpTo=Infinity; connMet=G.met;
+  let opened=false; const early=[];
+  c.on('open',()=>{
+    if(conn!==c||opened) return;
+    opened=true; online=true;
+    if(role==='host'&&!G.gid){ G.gid=makeGid(); deal(); }
+    ['rcOffer','rcAnsIn','rcOfferIn','rcAns'].forEach(i=>{$(i).value='';}); $('rcMsg').textContent='';
+    showGame(); sendHello();
+    early.splice(0).forEach(onIncoming);
+    commit();
+    let tries=0;
+    const t=setInterval(()=>{ if(conn!==c||!online||G.lost||helloOk||++tries>12){ clearInterval(t); return; } sendHello(true); },1000);
+    render();
+  });
+  c.on('data',m=>{ if(conn!==c) return; if(!opened) early.push(m); else onIncoming(m); });
+  c.on('close',()=>{ if(conn===c) onClose(); });
+}
+function onClose(){ online=false; helloOk=false; helloSent=false; sentUpTo=Infinity; if(!G.lost) render(); }
+const PREFIX='skyjo-';
+const makeCode=()=>{const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=a[randInt(a.length)];return s;};
+const lobbyMsg=t=>{$('lobbyMsg').textContent=t; $('rcMsg').textContent=t;};
+function netErr(e){
+  if(['network','server-error','socket-error','socket-closed','script'].includes(e.type)){
+    lobbyMsg('Serveur de mise en relation injoignable (réseau bloqué ?). Utilisez l\'échange manuel.'); $('manual').open=true;
+  } else if(e.type==='peer-unavailable') lobbyMsg('Code introuvable.');
+  else lobbyMsg('Erreur : '+e.type);
+}
+function peerHost(code){
+  if(typeof Peer==='undefined'){ netErr({type:'script'}); return; }
+  if(peer) peer.destroy();
+  lobbyMsg('Connexion au serveur…');
+  peer=new Peer(PREFIX+code);
+  peer.on('open',()=>{ G.p2p=code; save(); lobbyMsg(`Code : ${code}. Donnez-le à l'autre joueur et attendez.`); });
+  peer.on('connection',c=>{ if(conn&&online){c.close();return;} attach(c); });
+  peer.on('error',e=>{ if(e.type==='unavailable-id'&&!G.p2p) peerHost(makeCode()); else netErr(e); });
+}
+function peerJoin(code){
+  if(typeof Peer==='undefined'){ netErr({type:'script'}); return; }
+  if(peer) peer.destroy();
+  lobbyMsg('Connexion…'); peer=new Peer();
+  peer.on('open',()=>{ G.p2p=code; attach(peer.connect(PREFIX+code,{reliable:true})); });
+  peer.on('error',netErr);
+}
+const RTC_CFG={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function rtcConn(dc,pc){
+  const h={}, early=[];
+  const o={open:dc.readyState==='open',
+    on(ev,fn){h[ev]=fn; if(ev==='open'&&dc.readyState==='open') setTimeout(fn,0); if(ev==='data') while(early.length) fn(early.shift());},
+    send(m){dc.send(JSON.stringify(m));},
+    close(){ try{dc.close();}catch(e){} try{pc.close();}catch(e){} }};
+  dc.onopen=()=>{o.open=true;h.open&&h.open();};
+  dc.onmessage=e=>{ try{ const m=JSON.parse(e.data); if(h.data) h.data(m); else early.push(m); }catch(err){ console.error(err); } };
+  dc.onclose=()=>{o.open=false;h.close&&h.close();};
+  pc.addEventListener('connectionstatechange',()=>{ if(pc.connectionState==='failed'||pc.connectionState==='closed'){ try{dc.close();}catch(e){} } });
+  return o;
+}
+function waitIce(pc){
+  return new Promise(res=>{
+    if(pc.iceGatheringState==='complete') return res();
+    const t=setTimeout(res,5000);
+    pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);res();}});
+  });
+}
+const enc=d=>btoa(JSON.stringify(d)), dec=t=>JSON.parse(atob(t.replace(/\s+/g,'')));
+// Prépare une nouvelle partie côté créateur ou invité (avec confirmation si une partie est en cours).
+async function newSession(r){
+  const s=loadSave();
+  if(s&&!saveOver(s)&&!await askConfirm('Une partie sauvegardée est en cours. Une nouvelle partie la remplacera.','Remplacer')) return false;
+  forgetRoom(s);
+  boxStop(); role=r; G=blank(); sel=null;
+  return true;
+}
+function wireManual(p,isLobby){
+  const E=s=>$(p+s);
+  let pc=null, wrap=null;
+  const say=t=>{ (isLobby?$('lobbyMsg'):$('rcMsg')).textContent=t; };
+  const drop=()=>{ if(pc&&pc.connectionState!=='connected'){ try{pc.close();}catch(e){} } pc=null; wrap=null; };
+  E('HostBtn').onclick=async()=>{
+    try{
+      if(isLobby&&!await newSession('host')) return;
+      if(role!=='host'){ say('Réservé au créateur.'); return; }
+      drop(); pc=new RTCPeerConnection(RTC_CFG); wrap=rtcConn(pc.createDataChannel('skyjo'),pc);
+      await pc.setLocalDescription(await pc.createOffer()); await waitIce(pc);
+      E('Offer').value=enc(pc.localDescription); say("Envoyez l'invitation, puis collez la réponse.");
+    }catch(e){ say('Échec : '+e.message); }
+  };
+  E('HostEnd').onclick=async()=>{
+    try{ if(!pc){say("Créez d'abord l'invitation.");return;} await pc.setRemoteDescription(dec(E('AnsIn').value)); attach(wrap); say('Connexion en cours…'); }
+    catch(e){ say('Réponse invalide.'); }
+  };
+  E('JoinBtn').onclick=async()=>{
+    try{
+      const offer=dec(E('OfferIn').value);
+      if(isLobby&&!await newSession('guest')) return;
+      if(role!=='guest'){ say("Réservé à l'invité."); return; }
+      drop(); const my=new RTCPeerConnection(RTC_CFG); pc=my;
+      my.ondatachannel=e=>attach(rtcConn(e.channel,my));
+      await my.setRemoteDescription(offer);
+      await my.setLocalDescription(await my.createAnswer()); await waitIce(my);
+      E('Ans').value=enc(my.localDescription); say('Renvoyez cette réponse au créateur.');
+    }catch(e){ say('Invitation invalide.'); }
+  };
+}
+
+// ---------- Boîte aux lettres en ligne (Firebase Realtime Database, API REST) ----------
+// Adresse de VOTRE base, à remplir (voir README) :
+const FB_URL='https://orapa-mine-0502-default-rtdb.europe-west1.firebasedatabase.app';
+const BOXV='box-1';
+let BOX_URL=FB_URL;
+try{ const h=location.hostname, u=new URLSearchParams(location.search).get('fb'); if(u&&(h==='localhost'||h==='127.0.0.1')) BOX_URL=u; }catch(e){}
+BOX_URL=BOX_URL.replace(/\/+$/,'');
+const CODE_ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE_LEN=12;
+const pad6=q=>String(q).padStart(6,'0');
+const te=new TextEncoder(), td=new TextDecoder();
+const b64=u=>btoa(String.fromCharCode.apply(null,u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=t=>{ t=t.replace(/-/g,'+').replace(/_/g,'/'); t+='==='.slice((t.length+3)%4); return Uint8Array.from(atob(t),c=>c.charCodeAt(0)); };
+function boxNewCode(){ let s=''; for(let i=0;i<CODE_LEN;i++) s+=CODE_ALPHA[randInt(CODE_ALPHA.length)]; return s; }
+const fmtCode=c=>c.replace(/(.{4})(?=.)/g,'$1-');
+function normCode(t){ const c=String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,''); return c.length===CODE_LEN&&[...c].every(x=>CODE_ALPHA.includes(x))?c:null; }
+async function boxDerive(code){
+  const base=await crypto.subtle.importKey('raw',te.encode(code),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('skyjo-box-v1'),iterations:100000},base,512));
+  const key=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);
+  return {key,rh:[...bits.slice(32,48)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+}
+async function boxSeal(key,obj,aad){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(aad)},key,te.encode(JSON.stringify(obj))));
+  const out=new Uint8Array(12+ct.length); out.set(iv); out.set(ct,12); return b64(out);
+}
+async function boxOpen(key,str,aad){
+  const raw=unb64(str);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:te.encode(aad)},key,raw.slice(12))));
+}
+async function fb(method,path,body,query){
+  if(!BOX_URL){ const e=new Error('nourl'); e.nourl=true; throw e; }
+  const ac=new AbortController(), to=setTimeout(()=>ac.abort(),12000);
+  try{
+    const opt={method,cache:'no-store',signal:ac.signal};
+    if(body!==undefined){ opt.body=JSON.stringify(body); opt.headers={'Content-Type':'text/plain;charset=UTF-8'}; }
+    const r=await fetch(BOX_URL+path+'.json'+(query||''),opt);
+    if(!r.ok){ const e=new Error('HTTP '+r.status); e.status=r.status; throw e; }
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+function boxErrText(e){
+  if(e.nourl) return "Adresse Firebase non renseignée dans index.html (voir README).";
+  if(e.status===401||e.status===403) return 'Accès refusé : les règles Firebase ne sont pas publiées ou ne correspondent pas.';
+  if(e.status===404) return "Base introuvable : vérifiez l'adresse dans index.html.";
+  if(e.name==='AbortError'||e.name==='TypeError') return 'Réseau injoignable. Vos coups sont gardés et partiront au retour du réseau.';
+  return 'Erreur de la boîte aux lettres ('+e.message+').';
+}
+let BX=null;
+function boxStop(){ if(BX){ clearTimeout(BX.timer); clearTimeout(BX.retry); BX=null; } }
+async function boxStart(){
+  boxStop();
+  if(!G.box||G.box.gone) return;
+  const me={err:null,polling:false,sending:false,bad:null,checked:0,kept:false};
+  BX=me;
+  const d=await boxDerive(G.box.code);
+  if(BX!==me) return;
+  me.key=d.key; me.rh=d.rh;
+  const loop=async()=>{
+    if(BX!==me) return;
+    if(!document.hidden||notifOn()) await boxPoll();
+    if(BX===me) me.timer=setTimeout(loop,me.err?6000:(document.hidden?15000:2000));
+  };
+  boxFlush(); loop();
+}
+async function boxFlush(){
+  const me=BX; if(!me||!me.key||me.sending||G.lost||!G.box||G.box.gone) return;
+  me.sending=true;
+  try{
+    while(BX===me&&G.outbox.length){
+      const e=G.outbox[0], k=pad6(e.q);
+      const sealed=await boxSeal(me.key,{v:BOXV,ver:VERSION,q:e.q,a:G.lastRecv,p:e.p,t:Date.now()},`${me.rh}|${role}|${k}`);
+      if(BX!==me) return;
+      await fb('PUT',`/g/${me.rh}/${role}/${k}`,sealed);
+      if(BX!==me) return;
+      G.outbox=G.outbox.filter(x=>x.q!==e.q); G.box.last=Date.now(); me.err=null; save();
+    }
+  }catch(err){ me.err=err; clearTimeout(me.retry); me.retry=setTimeout(boxFlush,4000); }
+  me.sending=false; boxRender();
+}
+async function boxPoll(){
+  const me=BX; if(!me||!me.key||me.polling||G.lost||!G.box||G.box.gone) return;
+  me.polling=true;
+  try{
+    for(let round=0;round<20&&BX===me;round++){
+      const data=await fb('GET',`/g/${me.rh}/${other(role)}`,undefined,`?orderBy=%22%24key%22&startAt=%22${pad6(G.lastRecv+1)}%22&limitToFirst=50`);
+      if(BX!==me) return;
+      me.err=null;
+      const keys=data?Object.keys(data).sort():[];
+      let got=0;
+      for(const k of keys){
+        const q=parseInt(k,10);
+        if(q<=G.lastRecv) continue;
+        if(q!==G.lastRecv+1) break;
+        let m;
+        try{ m=await boxOpen(me.key,data[k],`${me.rh}|${other(role)}|${k}`); }
+        catch(e){ me.bad="Un message de l'autre est illisible."; break; }
+        if(BX!==me) return;
+        if(m.v!==BOXV||m.ver!==VERSION){ versionMismatch(m.ver); break; }
+        G.box.last=Math.max(G.box.last||0,m.t||0);
+        onIncoming({q:m.q,a:m.a,p:m.p}); got++;
+      }
+      if(keys.length<50||!got) break;
+    }
+  }catch(err){ me.err=err; }
+  me.polling=false; boxRender();
+  await boxAfterPoll(me);
+}
+async function boxDeleteRoom(how){
+  if(!G.box||G.box.gone) return false;
+  try{ const rh=BX&&BX.rh?BX.rh:(await boxDerive(G.box.code)).rh; await fb('DELETE',`/g/${rh}`); }
+  catch(err){ showToast('Suppression impossible pour le moment : '+boxErrText(err)); return false; }
+  G.box.gone=how; G.outbox=[]; boxStop(); save(); render();
+  return true;
+}
+const WEEK=7*86400000;
+async function boxAfterPoll(me){
+  if(BX!==me||!G.box||G.box.gone||me.err) return;
+  if(G.box.byeSent&&G.box.byeRecv&&!G.outbox.length){ await boxDeleteRoom('both'); return; }
+  if(Date.now()-me.checked>30000&&G.seqOut>=1&&!G.outbox.some(x=>x.q===1)){
+    me.checked=Date.now();
+    try{
+      const first=await fb('GET',`/g/${me.rh}/${role}/${pad6(1)}`);
+      if(BX===me&&first===null){ G.box.gone='opp'; boxStop(); save(); render(); return; }
+    }catch(e){}
+  }
+  if(!me.kept){ me.kept=true; if(Date.now()-(G.box.last||Date.now())>WEEK) await boxDeleteRoom('idle'); }
+}
+// Parties en ligne remplacées par une autre : supprimées après 7 jours sans message nouveau, à l'ouverture du jeu.
+const ROOMS=P+'rooms';
+const rooms=()=>{ try{return JSON.parse(store.get(ROOMS))||[];}catch(e){return [];} };
+function forgetRoom(s){
+  if(s&&s.G&&s.G.box&&!s.G.box.gone) store.set(ROOMS,JSON.stringify([...rooms(),{code:s.G.box.code,n:-1,last:s.G.box.last||Date.now()}]));
+}
+async function sweepRooms(){
+  if(!BOX_URL) return;
+  const keep=[];
+  for(const r of rooms()){
+    if(Date.now()-r.last<=WEEK){ keep.push(r); continue; }
+    try{
+      const {rh}=await boxDerive(r.code), d=await fb('GET',`/g/${rh}`);
+      const n=d?Object.keys(d.host||{}).length+Object.keys(d.guest||{}).length:0;
+      if(!d) continue;
+      if(r.n<0||n!==r.n) keep.push({code:r.code,n,last:Date.now()});
+      else await fb('DELETE',`/g/${rh}`);
+    }catch(e){ keep.push(r); }
+  }
+  store.set(ROOMS,JSON.stringify(keep));
+}
+const boxMsg=t=>{$('boxLobbyMsg').textContent=t;};
+function boxReady(){
+  if(window.isSecureContext&&window.crypto&&crypto.subtle) return true;
+  boxMsg('Cette page doit être ouverte en https.'); return false;
+}
+function boxRender(){
+  const card=$('boxCard');
+  card.hidden=!G.box;
+  if(!G.box) return;
+  const gone=G.box.gone;
+  $('boxCodeArea').hidden=!!gone; $('boxCode').textContent=fmtCode(G.box.code);
+  let stat='';
+  if(gone) stat={me:'Vous avez supprimé la partie en ligne.',both:'Partie supprimée : vous avez tous les deux terminé.',opp:"L'autre joueur a supprimé la partie en ligne.",idle:'Partie supprimée : plus de 7 jours sans activité.'}[gone]||'Partie supprimée.';
+  else if(BX&&BX.err) stat=boxErrText(BX.err)+(G.outbox.length?` (${G.outbox.length} message(s) en attente)`:'');
+  else if(BX&&BX.bad) stat=BX.bad;
+  else stat=G.outbox.length?'Envoi en cours…':(role==='host'&&!G.lastRecv?"En attente de l'autre joueur : donnez-lui le code.":'Connectée. Le jeu relit la boîte tant qu\'il est ouvert.');
+  $('boxStat').textContent=stat;
+  const s=state(), b=$('btnBoxBye');
+  b.hidden=!!gone; b.disabled=false;
+  if(!s||s.phase!=='end') b.textContent='Abandonner et supprimer la partie en ligne';
+  else if(G.box.byeSent){ b.textContent="En attente de l'autre pour supprimer…"; b.disabled=true; }
+  else b.textContent='Terminer et supprimer la partie en ligne';
+}
+$('btnBoxHost').onclick=async()=>{
+  if(!boxReady()) return;
+  if(!BOX_URL){ boxMsg(boxErrText({nourl:true})); return; }
+  if(!await newSession('host')) return;
+  const b=$('btnBoxHost'); b.disabled=true; boxMsg('Création de la partie…');
+  try{
+    const code=boxNewCode(), d=await boxDerive(code);
+    if(await fb('GET',`/g/${d.rh}/host/${pad6(1)}`)) throw new Error('code déjà pris, réessayez');
+    G.box={code,last:Date.now()}; G.gid='box-'+d.rh.slice(0,16); deal(); showGame(); commit(); boxStart(); boxMsg('');
+  }catch(e){ boxMsg(boxErrText(e)); }
+  b.disabled=false;
+};
+$('btnBoxJoin').onclick=async()=>{
+  const code=normCode($('boxCodeIn').value);
+  if(!code){ boxMsg(`Code incomplet : ${CODE_LEN} caractères, sans O, I, L, 0 ni 1.`); return; }
+  if(!boxReady()) return;
+  const b=$('btnBoxJoin'); b.disabled=true; boxMsg('Recherche de la partie…');
+  try{
+    const d=await boxDerive(code);
+    if(!await fb('GET',`/g/${d.rh}/host/${pad6(1)}`)) boxMsg('Code introuvable.');
+    else if(await fb('GET',`/g/${d.rh}/guest/${pad6(1)}`)) boxMsg('Cette partie a déjà été rejointe. Reprenez-la sur le même appareil, ou demandez un nouveau code.');
+    else if(await newSession('guest')){
+      G.box={code,last:Date.now()}; G.gid='box-'+d.rh.slice(0,16); post({t:'hi'}); showGame(); commit(); boxStart(); boxMsg('');
+    }
+  }catch(e){ boxMsg(boxErrText(e)); }
+  b.disabled=false;
+};
+const testMsg=t=>{ $('testMsg').textContent=t; };
+$('btnBoxTest').onclick=async()=>{
+  testMsg('Test en cours…');
+  const path=`/g/${'0'.repeat(32)}/host/000001`;
+  try{
+    await fb('PUT',path,'test'); const back=await fb('GET',path); await fb('DELETE',path); const gone=await fb('GET',path);
+    testMsg(back==='test'&&gone===null?'Boîte aux lettres opérationnelle : écriture, lecture et suppression réussies.':'Réponse inattendue : '+JSON.stringify(back));
+  }catch(e){ testMsg('Échec : '+boxErrText(e)); }
+};
+$('btnBoxCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(fmtCode(G.box.code)); showToast('Code copié.'); }catch(e){ showToast('Copie impossible : sélectionnez le code.'); } };
+if(navigator.share){ $('btnBoxShare').hidden=false; $('btnBoxShare').onclick=()=>navigator.share({text:`Code de la partie : ${fmtCode(G.box.code)}\n${location.href.split('?')[0]}`}).catch(()=>{}); }
+$('btnBoxSync').onclick=()=>{ boxFlush(); boxPoll(); showToast('Actualisation…'); };
+$('btnBoxBye').onclick=async()=>{
+  const s=state();
+  if(!s||s.phase!=='end'){ if(await askConfirm("Abandonner et supprimer la partie en ligne ? L'autre ne pourra plus la reprendre.",'Supprimer')) await boxDeleteRoom('me'); return; }
+  if(G.box.byeRecv){ await boxDeleteRoom('both'); return; }
+  G.box.byeSent=true; post({t:'bye'}); commit(); render(); showToast("La partie sera supprimée quand l'autre aura terminé, ou après 7 jours.");
+};
+
+// ---------- Sauvegarde, reprise, export ----------
+const PERSIST=['gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone'];
+function save(){
+  if(!role||!G.gid||G.lost) return;
+  const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
+  if(!store.set(SAVE_KEY,JSON.stringify({version:VERSION,t:Date.now(),role,G:d}))) showToast('Sauvegarde impossible dans ce navigateur.');
+}
+function loadSave(){ try{ const s=JSON.parse(store.get(SAVE_KEY)); return s&&s.G&&s.role?s:null; }catch(e){ return null; } }
+const saveOver=s=>{ try{ return !!s.G.deal&&replay(s.G.deal,s.G.events).phase==='end'; }catch(e){ return true; } };
+function restore(s){
+  role=s.role; G=Object.assign(blank(),s.G); sel=null;
+  online=false; helloOk=false; helloSent=false; sentUpTo=Infinity;
+  showGame(); render();
+  if(G.box) store.set(ROOMS,JSON.stringify(rooms().filter(x=>x.code!==G.box.code)));
+  if(G.box&&!G.box.gone) boxStart(); else if(!G.box) $('reconCard').open=true;
+  if(G.rem.me&&G.rem.opp) maybeRematch();
+}
+function showResume(){
+  const s=loadSave(); $('resumeCard').hidden=!s; if(!s) return;
+  const ok=s.version===VERSION;
+  $('resumeInfo').textContent=ok?`${s.G.box?'Partie en ligne':'Partie en direct'}, ${saveOver(s)?'terminée':'en cours'}, dernière action le ${new Date(s.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}.`:"Sauvegarde d'une autre version, impossible à reprendre.";
+  $('btnResume').hidden=!ok;
+}
+$('btnResume').onclick=()=>{ const s=loadSave(); if(s&&s.version===VERSION) restore(s); };
+$('btnDropSave').onclick=async()=>{ if(await askConfirm('Supprimer la partie sauvegardée sur cet appareil ?','Supprimer')){ forgetRoom(loadSave()); store.del(SAVE_KEY); showResume(); } };
+const exportText=()=>{ const s=loadSave(); return s?JSON.stringify({app:'skyjo',format:1,save:s}):null; };
+const warnKey=()=>askConfirm('Ce fichier contient les cartes cachées. Ne l\'envoyez pas à l\'autre joueur.','Exporter');
+async function doExport(say){
+  const txt=exportText(); if(!txt){ say('Aucune partie à exporter.'); return; }
+  if(!await warnKey()) return;
+  const name='skyjo-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json', file=new File([txt],name,{type:'application/json'});
+  try{ if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); say('Sauvegarde exportée.'); return; } }
+  catch(e){ if(e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000); say('Fichier téléchargé : '+name);
+}
+async function doCopy(say){
+  const txt=exportText(); if(!txt){ say('Aucune partie à exporter.'); return; }
+  if(!await warnKey()) return;
+  try{ await navigator.clipboard.writeText(txt); say('Sauvegarde copiée.'); }
+  catch(e){ $('impText').value=txt; say("Copie automatique impossible : le texte est dans la zone d'import de l'accueil."); }
+}
+const backupMsg=t=>{$('backupMsg').textContent=t;};
+$('btnExport').onclick=()=>doExport(backupMsg); $('btnExportCopy').onclick=()=>doCopy(backupMsg);
+$('btnExportGame').onclick=()=>doExport(showToast); $('btnExportGameCopy').onclick=()=>doCopy(showToast);
+async function importText(txt){
+  let o; try{ o=JSON.parse(txt); }catch(e){ backupMsg("Ce n'est pas une sauvegarde du jeu."); return; }
+  const s=o&&o.app==='skyjo'?o.save:null;
+  if(!s||!s.G||!s.G.gid||(s.role!=='host'&&s.role!=='guest')||!Array.isArray(s.G.events)){ backupMsg("Ce n'est pas une sauvegarde du jeu."); return; }
+  if(s.version!==VERSION){ backupMsg(`Sauvegarde d'une autre version (${s.version}).`); return; }
+  const cur=loadSave();
+  if(cur&&!saveOver(cur)&&!await askConfirm("Une partie est en cours. L'importer la remplacera.",'Remplacer')) return;
+  if(!store.set(SAVE_KEY,JSON.stringify(s))){ backupMsg("Le navigateur refuse d'enregistrer."); return; }
+  showResume(); backupMsg('Sauvegarde importée. Touchez « Reprendre la partie ».'); $('impText').value='';
+}
+$('impFile').onchange=async()=>{ const f=$('impFile').files[0]; if(f){ const t=await f.text(); $('impFile').value=''; importText(t); } };
+$('btnImport').onclick=()=>importText($('impText').value);
+
+// ---------- Statistiques locales ----------
+const STATS=P+'stats';
+const loadStats=()=>Object.assign({games:0,wins:0,losses:0,draws:0,best:null,sum:0,seen:[]},(()=>{try{return JSON.parse(store.get(STATS));}catch(e){return null;}})());
+function recordEnd(s){
+  if(G.statsDone) return;
+  const id=G.gid+'#'+G.round, st=loadStats(); G.statsDone=true;
+  if(!st.seen.includes(id)){
+    st.seen=[...st.seen,id].slice(-200); st.games++;
+    const mine=s.totals[role];
+    st[s.winner==='draw'?'draws':s.winner===role?'wins':'losses']++;
+    st.sum+=mine; if(st.best===null||mine<st.best) st.best=mine;
+    store.set(STATS,JSON.stringify(st));
+  }
+  save();
+}
+function renderStats(){
+  const st=loadStats();
+  $('stats').innerHTML=`<p>Parties terminées : ${st.games}<br>Victoires : ${st.wins}<br>Défaites : ${st.losses}<br>Égalités : ${st.draws}<br>Meilleur total : ${st.best===null?'aucun':st.best}<br>Total moyen : ${st.games?(st.sum/st.games).toFixed(1).replace('.',','):'aucun'}</p>`;
+}
+$('btnStatsReset').onclick=async()=>{ if(await askConfirm('Effacer les statistiques ?','Effacer')){ store.del(STATS); renderStats(); } };
+
+// ---------- Notifications ----------
+const NOTIF=P+'notif';
+const notifSupported=()=>typeof Notification!=='undefined';
+function notifOn(){ try{ return $('notifOn').checked&&notifSupported()&&Notification.permission==='granted'; }catch(e){ return false; } }
+function notify(){
+  if(!document.hidden) return;
+  document.title='● À vous · Skyjo';
+  if(!notifOn()) return;
+  try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+  const title='Skyjo', opts={body:"C'est à vous.",tag:P+'turn',renotify:true,icon:'icon-192.png',vibrate:[200,100,200]};
+  const fallback=()=>{ try{ new Notification(title,opts); }catch(e){} };
+  if(navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(title,opts):fallback()).catch(fallback);
+  else fallback();
+}
+function notifInit(){
+  const el=$('notifOn'), hint=$('notifHint');
+  if(!notifSupported()){ el.disabled=true; hint.textContent="Non disponible dans ce navigateur. Sur iPhone, installez d'abord l'application."; return; }
+  el.checked=store.get(NOTIF)==='1'&&Notification.permission==='granted';
+  el.onchange=async()=>{
+    if(el.checked){
+      let perm=Notification.permission;
+      if(perm==='default'){ try{ perm=await Notification.requestPermission(); }catch(e){} }
+      if(perm!=='granted'){ el.checked=false; hint.textContent="L'autorisation n'a pas été accordée."; }
+    }
+    store.set(NOTIF,el.checked?'1':'0');
+  };
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ document.title='Skyjo'; boxFlush(); boxPoll(); } });
+window.addEventListener('online',()=>{ boxFlush(); boxPoll(); });
+
+// ---------- Actions ----------
+function act(e){
+  const s=state(); if(!s||G.lost) return false;
+  Object.assign(e,{by:role,n:1+G.events.reduce((m,x)=>Math.max(m,x.n),0),t:Date.now()});
+  if(!apply(s,e)) return false;
+  G.events.push(e); post({t:'ev',r:G.round,e}); sel=null; commit(); render();
+  return true;
+}
+const tapCard=i=>{
+  const s=state(); if(!s||G.lost) return;
+  if(s.phase==='flip'){ act({k:'flip',i}); return; }
+  if(!isTurn(s,role)) return;
+  if(s.mustFlip){ act({k:'turn',i}); return; }
+  if(s.drawn!==null){ sel={from:'keep',i}; render(); return; }
+  if(sel&&sel.from==='take'){ sel={from:'take',i}; render(); }
+};
+$('btnPile').onclick=()=>{ sel=null; act({k:'draw'}); };
+$('btnTop').onclick=()=>{ sel=sel?null:{from:'take',i:null}; render(); };
+$('btnOk').onclick=()=>{ if(sel&&sel.i!==null) act({k:sel.from,i:sel.i}); };
+$('btnCancel').onclick=()=>{ sel=null; render(); };
+$('btnToss').onclick=()=>{ sel=null; act({k:'toss'}); };
+$('btnNext').onclick=()=>{ const s=state(); if(s) act({k:'next',round:s.round}); };
+$('btnRematch').onclick=()=>{
+  if(G.rem.me) return;
+  G.rem.me=true; post({t:'rematch',r:G.round}); commit(); maybeRematch(); render();
+};
+
+// ---------- Rendu ----------
+function el(tag,cls,text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
+function showGame(){ $('lobby').hidden=true; $('game').hidden=false; $('btnHome').hidden=false; showPage('play'); render(); }
+const tone=v=>v<0?'v-neg':v===0?'v-zero':v<=4?'v-low':v<=8?'v-mid':'v-high';
+function face(node,v){ node.className='cd '+tone(v); node.textContent=String(v); }
+const place=i=>`ligne ${Math.floor(i/4)+1}, colonne ${i%4+1}`;
+const colText=m=>(m.cols?` Colonne de ${m.cols.join(' et de ')} retirée.`:'');
+function moveText(m){
+  const who=m.by===role?'Vous avez':"L'autre a";
+  const what=m.k==='take'?`pris un ${m.in} à la défausse à la place d'un ${m.out}`:m.k==='keep'?`pioché et gardé un ${m.in} à la place d'un ${m.out}`:`défaussé un ${m.tossed} et retourné un ${m.in}`;
+  return `${who} ${what} (${place(m.i)}).${colText(m)}`;
+}
+function renderGrid(s,r,node,mine){
+  node.textContent='';
+  const last=[...s.moves].reverse().find(m=>m.by===r);
+  s.grid[r].forEach((c,i)=>{
+    const b=el(mine?'button':'div','cd');
+    if(c.gone){ b.className='cd gone'; b.textContent='—'; }
+    else if(c.up) face(b,c.v); else { b.className='cd down'; b.textContent='?'; }
+    let can=false;
+    if(mine&&!G.lost&&!c.gone){
+      if(s.phase==='flip') can=canFlipStart(s,r,i);
+      else if(isTurn(s,r)) can=s.mustFlip?!c.up:(s.drawn!==null||!!(sel&&sel.from==='take'));
+    }
+    if(mine){ b.type='button'; b.dataset.i=i; b.disabled=!can; b.onclick=()=>tapCard(i); if(can) b.classList.add('can'); if(sel&&sel.i===i) b.classList.add('sel'); }
+    else if(last&&last.i===i&&!c.gone) b.classList.add('last');
+    b.setAttribute('aria-label',`${place(i)} : ${c.gone?'retirée':c.up?c.v:'cachée'}`);
+    node.appendChild(b);
+  });
+}
+function scoreTable(s){
+  const t=$('scoreTable'), me=role, oth=other(role); t.textContent='';
+  const row=(cells,tag)=>{ const tr=el('tr'); cells.forEach(c=>tr.appendChild(el(tag||'td','',String(c)))); t.appendChild(tr); };
+  row(['Manche','Vous',"L'autre"],'th');
+  s.rounds.forEach(x=>row([x.n,x[me]+(x.doubled&&x.closer===me?' (×2)':''),x[oth]+(x.doubled&&x.closer===oth?' (×2)':'')]));
+  row(['Total',s.totals[me],s.totals[oth]],'th');
+}
+function render(){
+  if($('game').hidden||G.lost) return;
+  const s=state();
+  boxRender();
+  $('reconCard').hidden=!!G.box;
+  $('reconSum').textContent='Connexion directe : '+(online?'connectée':'déconnectée');
+  $('reconTxt').textContent=G.p2p?`Code court de la partie : ${G.p2p}`:'';
+  $('btnRecon').hidden=!G.p2p;
+  $('board').hidden=!s;
+  if(!s){ $('statusCard').dataset.state='wait'; $('status').textContent='En attente de la donne…'; $('sub').textContent="Le créateur doit être en ligne au moins une fois."; $('counts').textContent=''; return; }
+  const me=role, oth=other(role), over=s.phase==='end', between=over||s.phase==='roundEnd';
+  if(over) recordEnd(s);
+  const mine=isTurn(s,me);
+  if(sel&&(!mine||s.mustFlip||(sel.from==='keep')!==(s.drawn!==null))) sel=null;
+  let status, sub='', myMove=false;
+  if(over){ status=s.winner==='draw'?'Égalité':s.winner===me?'Victoire':'Défaite'; sub=`Total : vous ${s.totals[me]}, l'autre ${s.totals[oth]}.`; }
+  else if(s.phase==='roundEnd'){ status=`Manche ${s.round} terminée`; sub='Touchez « Manche suivante ».'; myMove=true; }
+  else if(s.phase==='flip'){ myMove=flipped(s,me)<2; status=myMove?'Retournez 2 cartes':"L'autre retourne ses cartes"; }
+  else {
+    myMove=mine;
+    status=!mine?"Au tour de l'autre":s.mustFlip?'Retournez une carte cachée':s.drawn!==null?'Placez la carte piochée':'À vous de jouer';
+    if(s.closer) sub=mine?'Dernier tour de la manche.':"L'autre joue son dernier tour.";
+  }
+  if(!G.box&&!online&&!over) sub+=' Connexion perdue : vos coups partiront à la reconnexion.';
+  $('status').textContent=status; $('sub').textContent=sub.trim();
+  $('statusCard').dataset.state=over?'over':myMove?'mine':'wait';
+  $('counts').textContent=`Manche ${s.round} · Total : vous ${s.totals[me]}, l'autre ${s.totals[oth]}`;
+
+  const lastOpp=[...s.moves].reverse().find(m=>m.by===oth);
+  $('lastBanner').hidden=!lastOpp||between;
+  if(lastOpp) $('lastBanner').textContent=moveText(lastOpp)+(lastOpp.closed?' Tout est retourné chez l\'autre.':'');
+  const sum=r=>between?'total':'visible';
+  $('oppLab').textContent=`L'autre · ${sum(oth)} ${visibleSum(s,oth)}`;
+  $('myLab').textContent=`Vous · ${sum(me)} ${visibleSum(s,me)}`;
+  renderGrid(s,oth,$('oppGrid'),false);
+  renderGrid(s,me,$('grid'),true);
+
+  $('piles').hidden=between;
+  const top=s.discard[s.discard.length-1], bt=$('btnTop');
+  if(top===undefined){ bt.className='cd gone'; bt.textContent=''; } else face(bt,top);
+  bt.setAttribute('aria-label',top===undefined?'Défausse vide':`Défausse : ${top}`);
+  bt.disabled=G.lost||!canTake(s,me); if(!bt.disabled) bt.classList.add('can'); if(sel&&sel.from==='take') bt.classList.add('sel');
+  const bp=$('btnPile'); bp.disabled=G.lost||!canDraw(s,me); bp.classList.toggle('can',!bp.disabled);
+  $('pileN').textContent=`Pioche (${s.pile.length})`;
+  const hand=$('handCard'); hand.hidden=!(mine&&s.drawn!==null); if(!hand.hidden) face(hand,s.drawn);
+  let hint='';
+  if(s.phase==='play'){
+    if(!mine) hint=s.drawn!==null?"L'autre a une carte en main.":'';
+    else if(s.mustFlip) hint='Touchez une de vos cartes cachées.';
+    else if(s.drawn!==null) hint=sel?`Remplacer : ${place(sel.i)}`:'Touchez la carte à remplacer.';
+    else if(sel) hint=sel.i===null?'Touchez la carte à remplacer.':`Remplacer : ${place(sel.i)}`;
+    else hint='Piochez, ou prenez la défausse.';
+  } else if(s.phase==='flip') hint=flipped(s,me)<2?'Touchez 2 de vos cartes.':'';
+  $('hint').textContent=hint;
+  const ok=$('btnOk'); ok.hidden=!(sel&&sel.i!==null); if(!ok.hidden) ok.textContent=`Placer le ${sel.from==='take'?top:s.drawn} ici`;
+  $('btnCancel').hidden=!sel;
+  $('btnToss').hidden=!(mine&&s.drawn!==null&&!sel&&hidden(s,me)>0);
+
+  $('endCard').hidden=!between;
+  if(between){
+    $('endTitle').textContent=status;
+    const x=s.rounds[s.rounds.length-1];
+    $('endTxt').textContent=x.doubled?(x.closer===me?'Vous avez terminé sans avoir le plus petit total : il est doublé.':"L'autre a terminé sans avoir le plus petit total : le sien est doublé."):'';
+    scoreTable(s);
+    $('btnNext').hidden=over; $('btnRematch').hidden=!over;
+    $('btnRematch').textContent=G.rem.me?"En attente de l'autre…":G.rem.opp?"Accepter la revanche":'Revanche';
+    $('btnRematch').disabled=G.rem.me||!!(G.box&&G.box.gone);
+  }
+  const log=$('log'); log.textContent='';
+  s.moves.forEach(m=>log.appendChild(el('li','',moveText(m))));
+}
+
+// ---------- Accueil, thème, aide ----------
+document.querySelectorAll('[data-copy]').forEach(b=>{ b.onclick=async()=>{ const t=$(b.dataset.copy); try{ await navigator.clipboard.writeText(t.value); showToast('Copié.'); }catch(e){ t.select(); showToast('Sélectionnez et copiez le texte.'); } }; });
+$('btnHost').onclick=async()=>{ if(await newSession('host')) peerHost(makeCode()); };
+$('btnJoin').onclick=async()=>{
+  const code=$('codeIn').value.trim().toUpperCase();
+  if(code.length!==4){ $('lobbyMsg').textContent='Entrez le code à 4 caractères.'; return; }
+  if(await newSession('guest')) peerJoin(code);
+};
+$('btnRecon').onclick=()=>{ if(role==='host') peerHost(G.p2p); else peerJoin(G.p2p); };
+$('btnHome').onclick=async()=>{
+  const s=state();
+  if(!G.box&&online&&s&&s.phase!=='end'&&!await askConfirm("Retourner à l'accueil ? La partie est sauvegardée, mais la connexion sera coupée.",'Accueil')) return;
+  save(); location.reload();
+};
+$('btnGames').onclick=async()=>{
+  const s=state();
+  if(!G.box&&online&&s&&s.phase!=='end'&&!await askConfirm('Revenir au menu des jeux ? La partie est sauvegardée, mais la connexion sera coupée.','Menu')) return;
+  save(); location.href='/';
+};
+fetch('/jeux.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.app==='menu-jeux') $('btnGames').hidden=false; }).catch(()=>{});
+const THEMES=[['auto','Auto'],['light','Clair'],['dark','Foncé']];
+let theme=store.get(P+'theme')||'auto';
+function applyTheme(){
+  const r=document.documentElement;
+  if(theme==='auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme',theme);
+  const dark=theme==='dark'||(theme==='auto'&&!matchMedia('(prefers-color-scheme: light)').matches);
+  $('themeColor').setAttribute('content',dark?'#0f172a':'#eef2f7');
+  $('btnTheme').textContent=THEMES.find(x=>x[0]===theme)[1];
+}
+$('btnTheme').onclick=()=>{ theme=THEMES[(THEMES.findIndex(x=>x[0]===theme)+1)%3][0]; store.set(P+'theme',theme); applyTheme(); };
+$('btnHelp').onclick=$('btnHelp2').onclick=()=>{ $('help').hidden=false; };
+
+// ---------- Pages, onglets, lancement, mode debug ----------
+function showPage(p){
+  document.body.dataset.page=p;
+  document.querySelectorAll('#nav button').forEach(b=>{ const on=b.dataset.page===p; b.classList.toggle('on',on); if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  window.scrollTo(0,0);
+}
+$('nav').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const p=b.dataset.page;
+  if($('game').hidden){ showPage(p); return; }
+  if(p==='play') return;
+  // Quitter la partie : la page demandée est rouverte après le rechargement.
+  try{ sessionStorage.setItem(P+'page',p); }catch(x){}
+  $('btnHome').onclick();
+};
+function showTab(t,keep){
+  if(t!=='direct') t='online';
+  $('onlineCard').classList.toggle('tab-off',t!=='online'); $('directCard').classList.toggle('tab-off',t!=='direct');
+  document.querySelectorAll('#lobbyTabs button').forEach(b=>{ const on=b.dataset.tab===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+  if(keep) store.set(P+'tab',t);
+}
+$('lobbyTabs').onclick=e=>{ const b=e.target.closest('button'); if(b) showTab(b.dataset.tab,true); };
+$('btnPlayNow').onclick=()=>showPage('play');
+{ let p='home'; try{ p=sessionStorage.getItem(P+'page')||'home'; sessionStorage.removeItem(P+'page'); }catch(x){} showPage(p); }
+showTab(store.get(P+'tab')||'online');
+{ const sp=$('splash'); let seen=false; try{ seen=!!sessionStorage.getItem(P+'splash'); sessionStorage.setItem(P+'splash','1'); }catch(x){}
+  let calm=false; try{ calm=matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(x){}
+  if(seen) sp.remove(); else setTimeout(()=>sp.remove(),calm?500:1300); }
+// Cinq touchers rapprochés sur le titre affichent ou masquent les tests.
+let debugOn=store.get(P+'debug')==='1', taps=0, lastTap=0;
+$('advCard').hidden=!debugOn;
+document.querySelector('.top h1').addEventListener('click',()=>{
+  const now=Date.now(); taps=now-lastTap<1500?taps+1:1; lastTap=now; if(taps<5) return;
+  taps=0; debugOn=!debugOn; store.set(P+'debug',debugOn?'1':'0');
+  $('advCard').hidden=!debugOn; $('advCard').open=debugOn;
+  showToast(debugOn?'Mode debug activé : voir dans Réglages.':'Mode debug coupé.');
+});
+$('helpClose').onclick=()=>{ $('help').hidden=true; };
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)) window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+(function(){
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true) return;
+  let ev=null;
+  window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ev=e; $('installTxt').textContent="Vous pouvez installer le jeu sur l'écran d'accueil."; $('btnInstall').hidden=false; $('installBox').hidden=false; });
+  $('btnInstall').onclick=async()=>{ if(!ev) return; ev.prompt(); try{await ev.userChoice;}catch(e){} $('installBox').hidden=true; };
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)){ $('installTxt').textContent="Sur iPhone, installez avant de commencer : bouton Partager de Safari, puis « Sur l'écran d'accueil ». Safari et l'application installée ne partagent pas les sauvegardes."; $('installBox').hidden=false; }
+})();
+
+wireManual('m',true);
+wireManual('rc',false);
+applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms();
+
+</script>
+</body>
+</html>
