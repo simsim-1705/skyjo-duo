@@ -61,6 +61,7 @@ details>summary{cursor:pointer;color:var(--muted)}
 .cd.down{background:repeating-linear-gradient(45deg,#33486b 0 5px,#2a3b59 5px 10px);color:#cbd5e1;border-color:#4b6290}
 .cd.gone{background:none;border:1px dashed var(--line);color:var(--muted);font-size:13px}
 .cd.v-neg{background:#3730a3;color:#fff}.cd.v-zero{background:#7dd3fc;color:#082f49}.cd.v-low{background:#86efac;color:#052e16}
+.cd.v-star{background:#111827;color:#fbbf24;box-shadow:inset 0 0 0 2px #fbbf24}
 .cd.v-mid{background:#fde047;color:#2b2400}.cd.v-high{background:#b91c1c;color:#fff}
 .cd.can{box-shadow:0 0 0 2px var(--accent)}
 .cd.sel{box-shadow:0 0 0 4px var(--accent)}
@@ -156,7 +157,7 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   <div class="card" id="installBox" data-page="home" hidden><p id="installTxt"></p><button id="btnInstall" hidden>Installer l'application</button></div>
   <p class="muted" data-page="home">Version personnelle non officielle, sans lien avec l'éditeur du jeu.</p>
   <div class="tabs" id="lobbyTabs" data-page="play" role="tablist"><button data-tab="online" role="tab">En ligne</button><button data-tab="direct" role="tab">En direct</button></div>
-  <div class="card" id="pseudoCard" data-page="play"><div class="row" style="margin:0"><label for="pseudo">Votre pseudo</label><input id="pseudo" class="grow" maxlength="16" autocomplete="nickname" autocorrect="off" spellcheck="false" style="width:0"></div><p id="pseudoMsg" class="muted" role="status" style="margin:6px 0 0" hidden></p></div>
+  <div class="card" id="pseudoCard" data-page="play"><div class="row" style="margin:0"><label for="pseudo">Votre pseudo</label><input id="pseudo" class="grow" maxlength="16" autocomplete="nickname" autocorrect="off" spellcheck="false" style="width:0"></div><p id="pseudoMsg" class="muted" role="status" style="margin:6px 0 0" hidden></p><label class="seat" style="margin-top:8px"><input type="checkbox" id="extOpt"> Extension (13, -4, Étoile) pour mes nouvelles parties</label></div>
   <div class="card" id="onlineCard" data-page="play">
     <h2>Partie en ligne</h2>
     <p class="muted">Chacun joue quand il veut. Un code de 12 caractères, donné une seule fois.</p>
@@ -272,6 +273,7 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
   <p><b>Fin de manche</b> : quand un joueur a tout retourné, l'autre joue un dernier tour. Si celui qui a terminé n'a pas strictement le plus petit total, son total est doublé (s'il est positif).</p>
   <p>La partie s'arrête quand un joueur atteint 100 points. Le plus petit total gagne.</p>
   <p><b>À trois</b> (en ligne seulement) : choisissez « 3 » avant de créer, partagez le code, puis lancez quand les trois pseudos sont là. Après qu'un joueur a tout retourné, les deux autres jouent chacun un dernier tour.</p>
+  <p><b>Extension</b> (à cocher avant de créer) : dix cartes 13, une carte -4 et trois Étoiles ★. Un 13 révélé à la mise en place, ou retourné après avoir défaussé la pioche, permet de regarder une fois une de vos cartes cachées. Une Étoile complète n'importe quelle colonne, mais vaut 20 points si elle reste.</p>
   <button class="main" id="helpClose">Fermer</button>
 </div></div>
 <div id="toast" hidden></div>
@@ -285,6 +287,9 @@ const other=r=>r==='host'?'guest':'host';
 const ALL=['host','guest','third'];
 const nextRole=(s,r)=>s.roles[(s.roles.indexOf(r)+1)%s.roles.length];
 const LIMIT=100;
+// Extension : dix 13 (regarder une carte cachée), un -4, trois Étoiles (joker de colonne, 20 points si elle reste).
+const STAR=99;
+const val=v=>v===STAR?20:v;
 function randInt(n,rnd){
   if(rnd) return Math.floor(rnd()*n);
   const lim=4294967296-(4294967296%n), a=new Uint32Array(1);
@@ -297,33 +302,35 @@ function prng(seed){
   let a=seed>>>0;
   return ()=>{ a=(a+0x6D2B79F5)>>>0; let t=a; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; };
 }
-const makeDeal=(rnd,n)=>Object.assign({seed:randInt(2147483647,rnd)},n===3?{n:3}:{});
+const makeDeal=(rnd,n,x)=>Object.assign({seed:randInt(2147483647,rnd)},n===3?{n:3}:{},x?{x:1}:{});
 // 150 cartes : cinq -2, dix -1, quinze 0, dix de chaque valeur de 1 à 12.
-function fullDeck(){
+function fullDeck(ext){
   const d=[];
   [[-2,5],[-1,10],[0,15]].forEach(([v,n])=>{ for(let i=0;i<n;i++) d.push(v); });
   for(let v=1;v<=12;v++) for(let i=0;i<10;i++) d.push(v);
+  if(ext){ for(let i=0;i<10;i++) d.push(13); d.push(-4,STAR,STAR,STAR); }
   return d;
 }
 function startRound(s,n){
   s.round=n; s.rnd=prng((s.seed+Math.imul(n,2654435761))>>>0);
-  const deck=shuffle(fullDeck(),s.rnd);
+  const deck=shuffle(fullDeck(s.ext),s.rnd);
   s.roles.forEach(r=>{ s.grid[r]=deck.splice(0,12).map(v=>({v,up:false,gone:false})); });
   s.discard=[deck.pop()]; s.pile=deck;
   s.phase='flip'; s.turn=null; s.drawn=null; s.mustFlip=false; s.closer=null; s.moves=[];
+  s.peek=Object.fromEntries(s.roles.map(r=>[r,0])); s.pending=null;
 }
 function initState(deal){
   const roles=ALL.slice(0,deal.n===3?3:2);
-  const s={seed:deal.seed,roles,grid:{},totals:Object.fromEntries(roles.map(r=>[r,0])),rounds:[],starter:null,winner:null};
+  const s={seed:deal.seed,ext:!!deal.x,roles,grid:{},totals:Object.fromEntries(roles.map(r=>[r,0])),rounds:[],starter:null,winner:null};
   startRound(s,1);
   return s;
 }
 const hidden=(s,r)=>s.grid[r].filter(c=>!c.up&&!c.gone).length;
 const flipped=(s,r)=>s.grid[r].filter(c=>c.up).length;
-const visibleSum=(s,r)=>s.grid[r].reduce((t,c)=>t+(c.up&&!c.gone?c.v:0),0);
+const visibleSum=(s,r)=>s.grid[r].reduce((t,c)=>t+(c.up&&!c.gone?val(c.v):0),0);
 const isTurn=(s,r)=>s.phase==='play'&&s.turn===r;
-const canFlipStart=(s,r,i)=>s.phase==='flip'&&flipped(s,r)<2&&!!s.grid[r][i]&&!s.grid[r][i].up;
-const canDraw=(s,r)=>isTurn(s,r)&&s.drawn===null&&!s.mustFlip;
+const canFlipStart=(s,r,i)=>s.phase==='flip'&&!s.peek[r]&&flipped(s,r)<2&&!!s.grid[r][i]&&!s.grid[r][i].up;
+const canDraw=(s,r)=>isTurn(s,r)&&s.drawn===null&&!s.mustFlip&&!s.peek[r];
 const canTake=(s,r)=>canDraw(s,r)&&s.discard.length>0;
 const slot=(s,r,i)=>Number.isInteger(i)&&!!s.grid[r][i]&&!s.grid[r][i].gone;
 // Une colonne de trois cartes visibles identiques est retirée et posée sur la défausse.
@@ -331,9 +338,11 @@ function clearColumns(s,r){
   const g=s.grid[r], out=[];
   for(let c=0;c<4;c++){
     const col=[g[c],g[c+4],g[c+8]];
-    if(col.every(x=>x.up&&!x.gone&&x.v===col[0].v)){
-      col.forEach(x=>{ x.gone=true; s.discard.push(x.v); });
-      out.push(col[0].v);
+    const nums=col.filter(x=>x.v!==STAR);
+    if(col.every(x=>x.up&&!x.gone)&&nums.every(x=>x.v===nums[0].v)){
+      // Les Étoiles partent sous les autres cartes : le joueur suivant ne les reprend pas aussitôt.
+      col.filter(x=>x.v===STAR).concat(nums).forEach(x=>{ x.gone=true; s.discard.push(x.v); });
+      out.push(nums.length?nums[0].v:STAR);
     }
   }
   return out;
@@ -366,6 +375,15 @@ function replaceCard(s,r,i,v){
   c.v=v; c.up=true; s.discard.push(old);
   return old;
 }
+// Un 13 qui se révèle donne le droit de regarder une de ses cartes cachées, avant de continuer.
+const peeks=(s,r,v)=>v===13&&s.ext&&hidden(s,r)>0;
+function startPlay(s){
+  if(!s.roles.every(x=>flipped(s,x)===2&&!s.peek[x])) return;
+  // Manche 1 : la plus forte somme commence (égalité : tirage). Ensuite : celui qui a terminé la manche.
+  const max=Math.max(...s.roles.map(x=>visibleSum(s,x))), top=s.roles.filter(x=>visibleSum(s,x)===max);
+  s.turn=s.starter||top[s.seed%top.length];
+  s.phase='play';
+}
 function apply(s,e){
   const r=e.by;
   if(!s.roles.includes(r)||s.phase==='end') return false;
@@ -373,12 +391,8 @@ function apply(s,e){
     case 'flip':
       if(!canFlipStart(s,r,e.i)) return false;
       s.grid[r][e.i].up=true;
-      if(s.roles.every(x=>flipped(s,x)===2)){
-        // Manche 1 : la plus forte somme commence (égalité : tirage). Ensuite : celui qui a terminé la manche.
-        const max=Math.max(...s.roles.map(x=>visibleSum(s,x))), top=s.roles.filter(x=>visibleSum(s,x)===max);
-        s.turn=s.starter||top[s.seed%top.length];
-        s.phase='play';
-      }
+      if(peeks(s,r,s.grid[r][e.i].v)) s.peek[r]++;
+      startPlay(s);
       return true;
     case 'draw':
       if(!canDraw(s,r)) return false;
@@ -402,7 +416,16 @@ function apply(s,e){
     case 'turn': {
       if(!isTurn(s,r)||!s.mustFlip||!slot(s,r,e.i)||s.grid[r][e.i].up) return false;
       s.grid[r][e.i].up=true;
-      endTurn(s,r,{by:r,k:'turn',i:e.i,in:s.grid[r][e.i].v,tossed:s.discard[s.discard.length-1]}); return true;
+      const move={by:r,k:'turn',i:e.i,in:s.grid[r][e.i].v,tossed:s.discard[s.discard.length-1]};
+      if(peeks(s,r,move.in)){ s.peek[r]=1; s.pending=Object.assign(move,{peeked:true}); s.mustFlip=false; return true; }
+      endTurn(s,r,move); return true;
+    }
+    case 'peek': {
+      if(!s.peek[r]||!slot(s,r,e.i)||s.grid[r][e.i].up) return false;
+      s.peek[r]--;
+      if(s.pending&&s.pending.by===r){ const move=s.pending; s.pending=null; endTurn(s,r,move); }
+      else if(s.phase==='flip') startPlay(s);
+      return true;
     }
     case 'next':
       if(s.phase!=='roundEnd'||e.round!==s.round) return false;
@@ -419,7 +442,7 @@ function replay(deal,events){
 }
 // Le joueur r a-t-il quelque chose à faire ? (utilisé par le jeu et par le menu)
 function canAct(s,r){
-  if(s.phase==='flip') return flipped(s,r)<2;
+  if(s.phase==='flip') return flipped(s,r)<2||s.peek[r]>0;
   if(s.phase==='play') return s.turn===r;
   return s.phase==='roundEnd';
 }
@@ -590,6 +613,28 @@ const Invite=(()=>{
   }
   return {fmt,link,draw,read,scan,landing};
 })();
+// ---------- Présence : pas de notification à un joueur qui a la partie sous les yeux ----------
+// Tant que la partie en ligne est à l'écran, sa clé « 000000 » porte l'heure. Les journaux commencent à 000001.
+const Presence=(()=>{
+  const BEAT=10000, FRESH=25000;
+  let at=null, last=0;
+  const drop=path=>{ try{ fetch(BOX_URL+path+'.json',{method:'DELETE',keepalive:true}).catch(()=>{}); }catch(e){} };
+  function beat(){
+    const on=!document.hidden&&BOX_URL&&BX&&BX.rh&&G.box&&!G.box.gone?`/g/${BX.rh}/${role}/000000`:null;
+    if(at&&at!==on) drop(at);
+    if(on&&(on!==at||Date.now()-last>=BEAT)){ last=Date.now(); fb('PUT',on,String(last)).catch(()=>{}); }
+    at=on;
+  }
+  setInterval(beat,1000);
+  document.addEventListener('visibilitychange',beat);
+  addEventListener('pagehide',()=>{ if(at){ drop(at); at=null; } });
+  // Vrai si ce joueur n'est pas devant la partie (ou si on ne peut pas le savoir).
+  async function away(rh,r){
+    try{ const v=rh&&await fb('GET',`/g/${rh}/${r}/000000`); return !(v&&Math.abs(Date.now()-Number(v))<FRESH); }
+    catch(e){ return true; }
+  }
+  return {away};
+})();
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
@@ -599,7 +644,7 @@ const store={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}}
 const SLOT=new URLSearchParams(location.search).get('slot')||'';
 const SAVE_KEY=P+'save'+(SLOT?'-'+SLOT:'');
 
-const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
+const blank=()=>({gid:null,met:false,seqOut:0,lastRecv:0,outbox:[],round:0,deal:null,events:[],rem:{me:false,opp:false},seats:2,ext:false,names:{},eps:{},recv:{},early:[],votes:{},byes:{},oppName:'',sentName:'',myPush:'',oppPush:'',box:null,p2p:null,statsDone:false,lost:false});
 let G=blank(), role=null, conn=null, peer=null, online=false, helloOk=false, helloSent=false, sentUpTo=Infinity, connMet=false;
 let sel=null;
 
@@ -639,6 +684,9 @@ function askConfirm(text,okLabel){
   });
 }
 
+// Message à une seule réponse.
+function tell(text){ const c=$('dlgCancel'); c.hidden=true; askConfirm(text,'Compris').then(()=>{ c.hidden=false; }); }
+
 // ---------- Messagerie fiable (reprise d'Orapa Mine) ----------
 // Chaque message porte un numéro (q) et l'acquittement du dernier reçu (a). L'état et la file d'envoi sont
 // sauvegardés AVANT tout envoi ; les messages déjà traités sont ignorés.
@@ -662,7 +710,7 @@ const gameMismatch=()=>fatal("Ce n'est pas la même partie",'Les deux sauvegarde
 
 // Début d'une partie côté créateur : tirage et envoi de la graine.
 function deal(){
-  G.deal=makeDeal(undefined,G.seats); G.events=[]; G.rem={me:false,opp:false}; G.votes={}; G.statsDone=false; sel=null;
+  G.deal=makeDeal(undefined,G.seats,G.ext); G.events=[]; G.rem={me:false,opp:false}; G.votes={}; G.statsDone=false; sel=null;
   post({t:'setup',r:G.round,deal:G.deal,ping:G.round>0||three()});
   takeEarly();
 }
@@ -670,7 +718,7 @@ const makeGid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 function needsMe(){
   const s=state(); if(!s) return false;
-  if(s.phase==='flip') return flipped(s,role)<2;
+  if(s.phase==='flip') return canAct(s,role);
   if(s.phase==='play') return s.turn===role;
   return s.phase==='roundEnd';
 }
@@ -682,7 +730,7 @@ function takeEarly(){
 function handleMsg(m,src){
   const before=needsMe();
   if(m.t==='setup'&&m.r>=G.round&&m.deal&&Number.isInteger(m.deal.seed)){
-    G.round=m.r; G.deal=m.deal; G.events=[]; G.rem={me:false,opp:false}; G.votes={}; G.statsDone=false; sel=null; takeEarly();
+    G.round=m.r; G.deal=m.deal; G.ext=!!m.deal.x; G.events=[]; G.rem={me:false,opp:false}; G.votes={}; G.statsDone=false; sel=null; takeEarly();
   } else if(m.t==='ev'&&m.r===G.round&&m.e){
     if(!G.events.some(x=>x.by===m.e.by&&x.n===m.e.n)) G.events.push(m.e);
   } else if(m.t==='ev'&&m.r>G.round&&m.e&&three()){ G.early.push({r:m.r,e:m.e});
@@ -801,6 +849,7 @@ async function newSession(r){
   if(s&&!saveOver(s)&&!await askConfirm('Une partie sauvegardée est en cours. Une nouvelle partie la remplacera.','Remplacer')) return false;
   forgetRoom(s);
   boxStop(); role=r; G=blank(); sel=null;
+  if(r==='host') G.ext=$('extOpt').checked;
   return true;
 }
 function wireManual(p,isLobby){
@@ -1000,7 +1049,7 @@ async function sweepRooms(){
     if(Date.now()-r.last<=WEEK){ keep.push(r); continue; }
     try{
       const {rh}=await boxDerive(r.code), d=await fb('GET',`/g/${rh}`);
-      const n=d?ALL.reduce((t,r)=>t+Object.keys(d[r]||{}).length,0):0;
+      const n=d?ALL.reduce((t,r)=>t+Object.keys(d[r]||{}).filter(k=>k!=='000000').length,0):0;
       if(!d) continue;
       if(r.n<0||n!==r.n) keep.push({code:r.code,n,last:Date.now()});
       else await fb('DELETE',`/g/${rh}`);
@@ -1118,7 +1167,7 @@ $('btnBoxBye').onclick=async()=>{
 };
 
 // ---------- Sauvegarde, reprise, export ----------
-const PERSIST=['seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
+const PERSIST=['ext','seats','names','eps','recv','early','votes','byes','oppName','sentName','gid','met','seqOut','lastRecv','outbox','round','deal','events','rem','box','p2p','statsDone','myPush','oppPush'];
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
@@ -1218,9 +1267,11 @@ async function pushSend(endpoint,later){
 function pushPing(to){
   if(!PUSH_URL) return;
   const list=three()?(Array.isArray(to)?to:others()).map(r=>[r,G.eps[r]]):[[null,G.oppPush]];
+  const rh=BX&&BX.rh;
   list.forEach(([r,ep])=>{
     if(!ep) return;
-    pushSend(ep,false).then(o=>{ if(o.status!==404&&o.status!==410) return; if(r&&G.eps[r]===ep) G.eps[r]=''; else if(!r&&G.oppPush===ep) G.oppPush=''; else return; save(); }).catch(()=>{});
+    // Rien si ce joueur a la partie à l'écran.
+    Presence.away(rh,r||other(role)).then(a=>a&&pushSend(ep,false).then(o=>{ if(o.status!==404&&o.status!==410) return; if(r&&G.eps[r]===ep) G.eps[r]=''; else if(!r&&G.oppPush===ep) G.oppPush=''; else return; save(); })).catch(()=>{});
   });
 }
 // Annonce à l'autre joueur l'adresse à prévenir, seulement quand elle change.
@@ -1298,13 +1349,18 @@ function act(e){
   if(!apply(s,e)) return false;
   const after=s;
   // Prévenir l'autre seulement quand ce coup lui donne la main, termine la partie, ou l'attend.
-  const ping=(!had&&canAct(after,oth))||after.phase==='end'||(e.k==='next'||(e.k==='flip'&&flipped(after,role)===2&&flipped(after,oth)<2));
-  const list=three()&&others().filter(r=>(!busy[r]&&canAct(after,r))||after.phase==='end'||e.k==='next'||(e.k==='flip'&&flipped(after,role)===2&&flipped(after,r)<2));
+  const ping=(!had&&canAct(after,oth))||after.phase==='end'||(e.k==='next'||((e.k==='flip'||e.k==='peek')&&!after.peek[role]&&after.phase==='flip'&&flipped(after,role)===2&&canAct(after,oth)));
+  const list=three()&&others().filter(r=>(!busy[r]&&canAct(after,r))||after.phase==='end'||e.k==='next'||((e.k==='flip'||e.k==='peek')&&!after.peek[role]&&after.phase==='flip'&&flipped(after,role)===2&&canAct(after,r)));
   G.events.push(e); post({t:'ev',r:G.round,e,ping:three()?(list.length?list:false):ping}); sel=null; commit(); render();
   return true;
 }
 const tapCard=i=>{
   const s=state(); if(!s||G.lost) return;
+  if(s.peek[role]){
+    const c=s.grid[role][i]; if(!c||c.up||c.gone) return;
+    if(act({k:'peek',i})) tell(`Carte cachée, ${place(i)} : ${c.v===STAR?'une Étoile':c.v}. Retenez-la, elle ne sera plus montrée.`);
+    return;
+  }
   if(s.phase==='flip'){ act({k:'flip',i}); return; }
   if(!isTurn(s,role)) return;
   if(s.mustFlip){ act({k:'turn',i}); return; }
@@ -1326,12 +1382,13 @@ $('btnRematch').onclick=()=>{
 function el(tag,cls,text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
 function showGame(){ $('lobby').hidden=true; $('game').hidden=false; $('btnHome').hidden=false; showPage('play'); render(); }
 const tone=v=>v<0?'v-neg':v===0?'v-zero':v<=4?'v-low':v<=8?'v-mid':'v-high';
-function face(node,v){ node.className='cd '+tone(v); node.textContent=String(v); }
+const nom=v=>v===STAR?'★':String(v), un=v=>v===STAR?'une Étoile':`un ${v}`;
+function face(node,v){ node.className='cd '+(v===STAR?'v-star':tone(v)); node.textContent=nom(v); }
 const place=i=>`ligne ${Math.floor(i/4)+1}, colonne ${i%4+1}`;
-const colText=m=>(m.cols?` Colonne de ${m.cols.join(' et de ')} retirée.`:'');
+const colText=m=>(m.cols?` Colonne de ${m.cols.map(nom).join(' et de ')} retirée.`:'');
 function moveText(m){
   const who=m.by===role?'Vous avez':`${nameOf(m.by)} a`;
-  const what=m.k==='take'?`pris un ${m.in} à la défausse à la place d'un ${m.out}`:m.k==='keep'?`pioché et gardé un ${m.in} à la place d'un ${m.out}`:`défaussé un ${m.tossed} et retourné un ${m.in}`;
+  const what=m.k==='take'?`pris ${un(m.in)} à la défausse à la place d'${un(m.out)}`:m.k==='keep'?`pioché et gardé ${un(m.in)} à la place d'${un(m.out)}`:`défaussé ${un(m.tossed)} et retourné ${un(m.in)}${m.peeked?', puis regardé une carte':''}`;
   return `${who} ${what} (${place(m.i)}).${colText(m)}`;
 }
 function renderGrid(s,r,node,mine){
@@ -1343,12 +1400,13 @@ function renderGrid(s,r,node,mine){
     else if(c.up) face(b,c.v); else { b.className='cd down'; b.textContent='?'; }
     let can=false;
     if(mine&&!G.lost&&!c.gone){
-      if(s.phase==='flip') can=canFlipStart(s,r,i);
+      if(s.peek[r]) can=!c.up;
+      else if(s.phase==='flip') can=canFlipStart(s,r,i);
       else if(isTurn(s,r)) can=s.mustFlip?!c.up:(s.drawn!==null||!!(sel&&sel.from==='take'));
     }
     if(mine){ b.type='button'; b.dataset.i=i; b.disabled=!can; b.onclick=()=>tapCard(i); if(can) b.classList.add('can'); if(sel&&sel.i===i) b.classList.add('sel'); }
     else if(last&&last.i===i&&!c.gone) b.classList.add('last');
-    b.setAttribute('aria-label',`${place(i)} : ${c.gone?'retirée':c.up?c.v:'cachée'}`);
+    b.setAttribute('aria-label',`${place(i)} : ${c.gone?'retirée':c.up?(c.v===STAR?'Étoile':c.v):'cachée'}`);
     node.appendChild(b);
   });
 }
@@ -1379,16 +1437,16 @@ function render(){
   let status, sub='', myMove=false;
   if(over){ status=s.winner==='draw'?'Égalité':s.winner===me?'Victoire':'Défaite'; sub=`Total : vous ${s.totals[me]}, ${totals()}.`; }
   else if(s.phase==='roundEnd'){ status=`Manche ${s.round} terminée`; sub='Touchez « Manche suivante ».'; myMove=true; }
-  else if(s.phase==='flip'){ myMove=flipped(s,me)<2; status=myMove?'Retournez 2 cartes':three()?'Les autres retournent leurs cartes':`${Opp()} retourne ses cartes`; }
+  else if(s.phase==='flip'){ myMove=canAct(s,me); status=myMove?(s.peek[me]?'Carte 13 : regardez une carte':'Retournez 2 cartes'):three()?'Les autres retournent leurs cartes':`${Opp()} retourne ses cartes`; }
   else {
     myMove=mine;
-    status=!mine?`Au tour ${de(low(s.turn))}`:s.mustFlip?'Retournez une carte cachée':s.drawn!==null?'Placez la carte piochée':'À vous de jouer';
+    status=!mine?`Au tour ${de(low(s.turn))}`:s.peek[me]?'Carte 13 : regardez une carte':s.mustFlip?'Retournez une carte cachée':s.drawn!==null?'Placez la carte piochée':'À vous de jouer';
     if(s.closer) sub=mine?'Dernier tour de la manche.':`${nameOf(s.turn)} joue son dernier tour.`;
   }
   if(!G.box&&!online&&!over) sub+=' Connexion perdue : vos coups partiront à la reconnexion.';
   $('status').textContent=status; $('sub').textContent=sub.trim();
   $('statusCard').dataset.state=over?'over':myMove?'mine':'wait';
-  $('counts').textContent=`Manche ${s.round} · Total : vous ${s.totals[me]}, ${totals()}`;
+  $('counts').textContent=`${s.ext?'Extension · ':''}Manche ${s.round} · Total : vous ${s.totals[me]}, ${totals()}`;
 
   // Les coups des autres depuis mon dernier tour (un seul à deux).
   const mineAt=s.moves.map(m=>m.by).lastIndexOf(me), since=s.moves.slice(mineAt+1).slice(-(s.roles.length-1));
@@ -1408,7 +1466,7 @@ function render(){
   $('piles').hidden=between;
   const top=s.discard[s.discard.length-1], bt=$('btnTop');
   if(top===undefined){ bt.className='cd gone'; bt.textContent=''; } else face(bt,top);
-  bt.setAttribute('aria-label',top===undefined?'Défausse vide':`Défausse : ${top}`);
+  bt.setAttribute('aria-label',top===undefined?'Défausse vide':`Défausse : ${top===STAR?'Étoile':top}`);
   bt.disabled=G.lost||!canTake(s,me); if(!bt.disabled) bt.classList.add('can'); if(sel&&sel.from==='take') bt.classList.add('sel');
   const bp=$('btnPile'); bp.disabled=G.lost||!canDraw(s,me); bp.classList.toggle('can',!bp.disabled);
   $('pileN').textContent=`Pioche (${s.pile.length})`;
@@ -1421,8 +1479,9 @@ function render(){
     else if(sel) hint=sel.i===null?'Touchez la carte à remplacer.':`Remplacer : ${place(sel.i)}`;
     else hint='Piochez, ou prenez la défausse.';
   } else if(s.phase==='flip') hint=flipped(s,me)<2?'Touchez 2 de vos cartes.':'';
+  if(s.peek[me]) hint='Touchez la carte cachée à regarder.';
   $('hint').textContent=hint;
-  const ok=$('btnOk'); ok.hidden=!(sel&&sel.i!==null); if(!ok.hidden) ok.textContent=`Placer le ${sel.from==='take'?top:s.drawn} ici`;
+  const ok=$('btnOk'); ok.hidden=!(sel&&sel.i!==null); if(!ok.hidden) { const v=sel.from==='take'?top:s.drawn; ok.textContent=`Placer ${v===STAR?"l'Étoile":'le '+v} ici`; };
   $('btnCancel').hidden=!sel;
   $('btnToss').hidden=!(mine&&s.drawn!==null&&!sel&&hidden(s,me)>0);
 
@@ -1523,6 +1582,8 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)) window.add
 wireManual('m',true);
 wireManual('rc',false);
 $('pseudo').value=cleanName(store.get(PSEUDO));
+$('extOpt').checked=store.get(P+'ext')==='1';
+$('extOpt').onchange=()=>store.set(P+'ext',$('extOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
 applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite();
 

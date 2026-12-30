@@ -28,6 +28,18 @@ En ligne seulement (la connexion directe reste à deux). Choisir « 3 » avant �
 
 150 cartes de -2 à 12, 12 cartes par joueur en 4 colonnes, 2 retournées au départ. Défausse : échange obligatoire. Pioche : garder, ou défausser puis retourner une carte. Colonne de trois valeurs identiques retirée. Dernier tour quand un joueur a tout retourné ; son total positif est doublé s'il n'est pas strictement le plus bas. Fin à 100 points, le plus bas gagne. Les lignes identiques ne comptent pas.
 
+## Extension (facultative)
+
+Case « Extension (13, -4, Étoile) » sous le pseudo, à cocher avant de créer une partie (deux ou trois joueurs). Seul le créateur choisit ; l'en-tête de la partie affiche « Extension ». Tous les joueurs doivent avoir la dernière version du jeu.
+
+- Cartes ajoutées : dix 13, un -4, trois Étoiles (164 cartes).
+- Un 13 retourné à la mise en place, ou retourné après avoir défaussé la carte piochée, permet de regarder en secret une de ses cartes cachées. Elle n'est montrée qu'une fois.
+- Aucun pouvoir pour un 13 pris à la défausse, pioché puis posé, ou révélé au décompte.
+- L'Étoile remplace n'importe quelle valeur dans une colonne : une colonne complétée ainsi est retirée d'office. L'Étoile retirée passe sous les autres cartes. Une Étoile dans la défausse peut être prise.
+- Hors colonne, l'Étoile vaut 20 points (au décompte comme pour désigner qui commence).
+
+Ce sont des règles de table, pas une reprise certifiée de l'extension du commerce : en cas d'écart, le feuillet de la boîte fait foi.
+
 ## Limite
 
 Les deux téléphones connaissent la pioche et les cartes cachées (elles découlent d'une graine partagée). Rien ne les affiche, mais un joueur qui bricole le navigateur pourrait les lire.
@@ -35,3 +47,7 @@ Les deux téléphones connaissent la pioche et les cartes cachées (elles décou
 ## Notifications
 
 Cloche dans la partie en ligne, ou Réglages : « Me prévenir quand c'est à moi ». À activer sur chaque téléphone. Elles fonctionnent application fermée et passent par le serveur d'envoi d'Orapa Mine (aucun coup ni code n'y transite). Sur iPhone, le jeu doit être ouvert depuis l'icône de l'écran d'accueil. En partie en direct, la notification n'arrive que si le jeu est ouvert en arrière-plan.
+
+## Notifications et présence
+
+Aucune notification n'est envoyée à un joueur qui a la partie à l'écran (signal toutes les 10 secondes, périmé après 25 secondes, rangé sous la clé 000000 de son journal).
