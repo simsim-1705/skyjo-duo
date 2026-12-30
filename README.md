@@ -61,3 +61,6 @@ La partie en direct reste unique : seule une nouvelle partie en direct la rempla
 ## Couleurs
 Réglages > Personnalisation : « Comme le menu » (au départ), « Par défaut » (l'aspect habituel) ou une des sept couleurs (rouge, orange, jaune, vert, bleu, violet, rose), avec une teinte claire et une teinte foncée selon le thème. Le choix reste sur ce téléphone.
 La couleur change le fond et le dos des cartes.
+
+## Invitations et notifications
+On peut activer les notifications depuis le menu, et inviter un joueur déjà rencontré avec « Proposer une partie ». Après une mise à jour, déposer index.html, README.md et sw.js.
