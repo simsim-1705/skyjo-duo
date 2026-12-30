@@ -51,3 +51,9 @@ Cloche dans la partie en ligne, ou Réglages : « Me prévenir quand c'est à mo
 ## Notifications et présence
 
 Aucune notification n'est envoyée à un joueur qui a la partie à l'écran (signal toutes les 10 secondes, périmé après 25 secondes, rangé sous la clé 000000 de son journal).
+
+## Plusieurs parties en ligne
+
+Toutes les parties en ligne sont listées à l'accueil, avec « Reprendre », « Supprimer » et la mention « à vous » (actualisation toutes les 15 secondes). Supprimer une partie l'efface aussi de la boîte aux lettres : les autres ne peuvent plus la reprendre. Une nouvelle partie en ligne ne remplace rien.
+
+La partie en direct reste unique : seule une nouvelle partie en direct la remplace, après confirmation. Les parties en ligne ne l'écrasent pas. « Exporter » depuis l'accueil ne concerne que la partie ouverte en dernier ; pour une autre, reprenez-la d'abord. Une partie remplacée avant cette version n'est pas récupérable.

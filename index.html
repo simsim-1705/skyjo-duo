@@ -132,6 +132,13 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
 #boxCard.first{border-color:var(--accent)}
 #btnPushGame{float:right;width:40px;height:40px;padding:0;border-radius:20px;margin-left:8px;display:flex;align-items:center;justify-content:center}
 #btnPushGame .ic{width:20px;height:20px}
+.game-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.game-row:first-child{border-top:0;padding-top:0}
+.game-info{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;overflow-wrap:anywhere}
+.game-info .muted{font-size:12px}
+.game-row button{flex:none;padding:8px;font-size:14px}
+.badge{font-size:12px;border:1px solid var(--line);border-radius:9px;padding:0 8px;color:var(--muted)}
+.badge.mine{background:var(--accent);color:var(--onaccent);border-color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
@@ -143,8 +150,9 @@ h2{font-size:11px;letter-spacing:.08em;font-weight:700}
 </div>
 
 <section id="lobby">
+  <div class="card" id="gamesCard" data-page="home" hidden><h2>Parties en ligne</h2><div id="gamesList"></div></div>
   <div class="card" id="resumeCard" data-page="home" hidden>
-    <h2>Partie sauvegardée</h2><p id="resumeInfo"></p>
+    <h2>Partie en direct</h2><p id="resumeInfo"></p>
     <div class="row"><button class="main" id="btnResume">Reprendre la partie</button><button id="btnDropSave">Supprimer</button></div>
   </div>
   <div class="card hero" data-page="home">
@@ -635,6 +643,108 @@ const Presence=(()=>{
   }
   return {away};
 })();
+// ---------- Plusieurs parties en ligne, listées à l'accueil ----------
+// SAVE_KEY reste la partie ouverte en dernier ; chaque partie en ligne est aussi rangée sous son identifiant.
+const peeked={}, gameKeys={};
+let peeking=false;
+const gamesKey=()=>P+'games'+(SLOT?'-'+SLOT:'');
+function loadGames(){ try{ return JSON.parse(store.get(gamesKey()))||{}; }catch(e){ return {}; } }
+function keepGame(rec){
+  if(!rec||!rec.G||!rec.G.box||!rec.G.gid) return true;
+  const all=loadGames(); all[rec.G.gid]=rec; return store.set(gamesKey(),JSON.stringify(all));
+}
+// La partie en direct est mise de côté avant qu'une partie en ligne n'occupe SAVE_KEY.
+const directKey=()=>P+'direct'+(SLOT?'-'+SLOT:'');
+function stashDirect(){ const c=loadSave(); if(c&&!c.G.box) store.set(directKey(),JSON.stringify(c)); }
+function loadDirect(){
+  const c=loadSave(); if(c&&!c.G.box) return c;
+  try{ const s=JSON.parse(store.get(directKey())); return s&&s.G&&s.role?s:null; }catch(e){ return null; }
+}
+function dropDirect(){ const c=loadSave(); if(c&&!c.G.box) store.del(SAVE_KEY); store.del(directKey()); }
+const gameDerive=async code=>gameKeys[code]||(gameKeys[code]=await boxDerive(code));
+const gameOthers=rec=>(rec.G.seats===3?['host','guest','third']:['host','guest']).filter(r=>r!==rec.role);
+// Lit sans les consommer les messages en attente : ils restent à traiter à la reprise.
+async function peekGame(rec){
+  const g=rec.G, d=await gameDerive(g.box.code), msgs=[];
+  for(const src of gameOthers(rec)){
+    const last=g.seats===3?((g.recv||{})[src]||0):g.lastRecv;
+    const data=await fb('GET',`/g/${d.rh}/${src}`,undefined,`?orderBy=%22%24key%22&startAt=%22${pad6(last+1)}%22&limitToFirst=50`);
+    for(const k of Object.keys(data||{}).sort()){
+      if(parseInt(k,10)<=last) continue;
+      const m=await boxOpen(d.key,data[k],`${d.rh}|${src}|${k}`); msgs.push({src,p:m.p});
+    }
+  }
+  const gone=!msgs.length&&g.seqOut>=1&&!(g.outbox||[]).some(x=>x.q===1)&&(await fb('GET',`/g/${d.rh}/${rec.role}/${pad6(1)}`))===null;
+  return {msgs,gone,at:rec.t};
+}
+function gameStatus(rec,info){
+  const g=rec.G, me=rec.role;
+  if(g.box.gone==='both') return {text:'Terminée'};
+  if(g.box.gone||(info&&info.gone)) return {text:'Supprimée'};
+  let deal=g.deal, events=(g.events||[]).slice(), round=g.round, rematch=!!(g.rem&&g.rem.opp), name=g.oppName||'';
+  const msgs=info&&info.at===rec.t?info.msgs:[], here=new Set(Object.keys(g.recv||{}).filter(r=>g.recv[r]>0));
+  msgs.forEach(({src,p})=>{ here.add(src); if(p.t==='name') name=cleanName(p.name)||name; if(p.t==='setup'&&p.r>=round){ round=p.r; deal=p.deal; events=[]; rematch=false; } });
+  (g.early||[]).filter(x=>x.r===round).forEach(x=>events.push(x.e));
+  msgs.forEach(({p})=>{
+    if(p.t==='ev'&&p.r===round){ if(!events.some(x=>x.by===p.e.by&&x.n===p.e.n)) events.push(p.e); }
+    else if(p.t==='rematch'&&p.r===round) rematch=true;
+  });
+  if(!deal){
+    const ready=g.seats===3&&me==='host'&&gameOthers(rec).every(r=>here.has(r));
+    return ready?{text:'À vous : lancer la partie',mine:true,name}:{text:'En attente',name};
+  }
+  let s; try{ s=replay(deal,events); }catch(e){ return {text:'En attente',name}; }
+  if(s.phase==='end') return rematch&&!(g.rem&&g.rem.me)?{text:'À vous : revanche proposée',mine:true,name}:{text:'Terminée',name};
+  return needs(s,me)?{text:'À vous',mine:true,name}:{text:'En attente',name};
+}
+function renderGames(){
+  const card=$('gamesCard'), list=$('gamesList'), all=Object.values(loadGames()).sort((a,b)=>(b.G.box.last||b.t)-(a.G.box.last||a.t));
+  card.hidden=!all.length; list.textContent='';
+  for(const rec of all){
+    const g=rec.G, st=gameStatus(rec,peeked[g.gid]), row=document.createElement('div'); row.className='game-row'; row.dataset.gid=g.gid;
+    const info=document.createElement('div'); info.className='game-info';
+    const others=Object.values(g.names||{}).filter(Boolean);
+    const title=document.createElement('b'); title.textContent=g.seats===3?'À trois'+(others.length?' : '+others.join(', '):''):(st.name||'Adversaire sans pseudo');
+    const badge=document.createElement('span'); badge.className='badge'+(st.mine?' mine':''); badge.textContent=st.text;
+    const when=document.createElement('span'); when.className='muted';
+    let d=''; try{ d=new Date(g.box.last||rec.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}); }catch(e){}
+    when.textContent=(g.ext?'Extension · ':'')+`Code ${fmtCode(g.box.code).slice(0,4)}… · ${d}`;
+    info.append(title,badge,when);
+    const go=document.createElement('button'); go.className='main'; go.textContent='Reprendre';
+    go.disabled=rec.version!==VERSION;
+    go.onclick=()=>{ if(!needPseudo()) return; const r=loadGames()[g.gid]; if(!r) return; stashDirect(); store.set(SAVE_KEY,JSON.stringify(r)); restore(r); };
+    const del=document.createElement('button'); del.textContent='Supprimer'; del.onclick=()=>removeGame(rec);
+    row.append(info,go,del); list.appendChild(row);
+  }
+}
+async function removeGame(rec){
+  const g=rec.G, gone=g.box.gone||(peeked[g.gid]&&peeked[g.gid].gone);
+  const who=g.seats!==3&&g.oppName?' avec '+g.oppName:'';
+  if(!await askConfirm(`Supprimer la partie${who} ?`+(gone?'':" Elle sera aussi effacée de la boîte aux lettres : personne ne pourra plus la reprendre."),'Supprimer')) return;
+  if(!gone){
+    try{ const d=await gameDerive(g.box.code); await fb('DELETE',`/g/${d.rh}`); }
+    catch(e){ showToast('Suppression impossible pour le moment : '+boxErrText(e)); return; }
+  }
+  const all=loadGames(); delete all[g.gid]; store.set(gamesKey(),JSON.stringify(all));
+  const cur=loadSave(); if(cur&&cur.G.gid===g.gid) store.del(SAVE_KEY);
+  showResume();
+}
+async function refreshGames(){
+  if(peeking||$('lobby').hidden||!BOX_URL) return;
+  peeking=true;
+  for(const rec of Object.values(loadGames())){
+    if(rec.G.box.gone||rec.version!==VERSION) continue;
+    try{ peeked[rec.G.gid]=await peekGame(rec); }catch(e){ console.error(e); }
+    if($('lobby').hidden) break;
+    renderGames();
+  }
+  peeking=false;
+}
+function gamesInit(){
+  refreshGames();
+  setInterval(()=>{ if(!document.hidden) refreshGames(); },15000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refreshGames(); });
+}
 // ==== INVITE END
 // ==== INTERFACE ET RÉSEAU
 const $=id=>document.getElementById(id);
@@ -716,12 +826,12 @@ function deal(){
 }
 const makeGid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
-function needsMe(){
-  const s=state(); if(!s) return false;
-  if(s.phase==='flip') return canAct(s,role);
-  if(s.phase==='play') return s.turn===role;
+function needs(s,r){
+  if(s.phase==='flip') return canAct(s,r);
+  if(s.phase==='play') return s.turn===r;
   return s.phase==='roundEnd';
 }
+const needsMe=()=>{ const s=state(); return !!s&&needs(s,role); };
 // À trois, les journaux sont lus séparément : un coup peut arriver avant la donne de sa manche.
 function takeEarly(){
   G.early.forEach(x=>{ if(x.r===G.round&&!G.events.some(y=>y.by===x.e.by&&y.n===x.e.n)) G.events.push(x.e); });
@@ -844,10 +954,9 @@ function waitIce(pc){
 }
 const enc=d=>btoa(JSON.stringify(d)), dec=t=>JSON.parse(atob(t.replace(/\s+/g,'')));
 // Prépare une nouvelle partie côté créateur ou invité (avec confirmation si une partie est en cours).
-async function newSession(r){
-  const s=loadSave();
-  if(s&&!saveOver(s)&&!await askConfirm('Une partie sauvegardée est en cours. Une nouvelle partie la remplacera.','Remplacer')) return false;
-  forgetRoom(s);
+async function newSession(r,enLigne){
+  const s=loadDirect();
+  if(!enLigne&&s&&!saveOver(s)&&!await askConfirm('Une partie en direct est sauvegardée. Une nouvelle partie la remplacera.','Remplacer')) return false;
   boxStop(); role=r; G=blank(); sel=null;
   if(r==='host') G.ext=$('extOpt').checked;
   return true;
@@ -1039,9 +1148,6 @@ async function boxAfterPoll(me){
 // Parties en ligne remplacées par une autre : supprimées après 7 jours sans message nouveau, à l'ouverture du jeu.
 const ROOMS=P+'rooms';
 const rooms=()=>{ try{return JSON.parse(store.get(ROOMS))||[];}catch(e){return [];} };
-function forgetRoom(s){
-  if(s&&s.G&&s.G.box&&!s.G.box.gone) store.set(ROOMS,JSON.stringify([...rooms(),{code:s.G.box.code,n:-1,last:s.G.box.last||Date.now()}]));
-}
 async function sweepRooms(){
   if(!BOX_URL) return;
   const keep=[];
@@ -1104,7 +1210,7 @@ function boxRender(){
 $('btnBoxHost').onclick=async()=>{
   if(!needPseudo()||!boxReady()) return;
   if(!BOX_URL){ boxMsg(boxErrText({nourl:true})); return; }
-  if(!await newSession('host')) return;
+  if(!await newSession('host',true)) return;
   G.seats=document.querySelector('input[name=seats]:checked').value==='3'?3:2;
   const b=$('btnBoxHost'); b.disabled=true; boxMsg('Création de la partie…');
   try{
@@ -1120,6 +1226,7 @@ $('btnBoxJoin').onclick=async()=>{
   if(!needPseudo()||!boxReady()) return;
   const b=$('btnBoxJoin'); b.disabled=true; boxMsg('Recherche de la partie…');
   try{
+    if(Object.values(loadGames()).some(r=>r.G.box.code===code)){ boxMsg('Cette partie est déjà enregistrée : reprenez-la depuis l\'accueil.'); b.disabled=false; return; }
     const d=await boxDerive(code), first=await fb('GET',`/g/${d.rh}/host/${pad6(1)}`), taken=async r=>!!await fb('GET',`/g/${d.rh}/${r}/${pad6(1)}`);
     let table=false;
     if(first){ try{ const m=await boxOpen(d.key,first,`${d.rh}|host|${pad6(1)}`); table=m.p.t==='table'&&m.p.n===3; }catch(e){} }
@@ -1128,7 +1235,7 @@ $('btnBoxJoin').onclick=async()=>{
     else if(!await taken('guest')) seat='guest';
     else if(table&&!await taken('third')) seat='third';
     else boxMsg(table?'La partie est complète. Si vous y êtes déjà, reprenez-la sur le même appareil.':'Cette partie a déjà été rejointe. Reprenez-la sur le même appareil, ou demandez un nouveau code.');
-    if(seat&&await newSession(seat)){
+    if(seat&&await newSession(seat,true)){
       G.seats=table?3:2; G.box={code,last:Date.now()}; G.gid='box-'+d.rh.slice(0,16); post({t:'hi'}); showGame(); commit(); boxStart(); boxMsg('');
     }
   }catch(e){ boxMsg(boxErrText(e)); }
@@ -1153,7 +1260,7 @@ function readInvite(){
   if($('lobby').hidden) return;
   showPage('play'); showTab('online');
   $('boxCodeIn').value=m[1];
-  const s=loadSave(), known=!!(s&&s.G.box&&s.G.box.code===normCode(m[1]));
+  const known=Object.values(loadGames()).some(r=>r.G.box.code===normCode(m[1]));
   boxMsg(known?'Cette partie est déjà enregistrée : reprenez-la depuis l\'accueil.':'Code reçu : vérifiez votre pseudo, puis touchez « Rejoindre ».');
   if(!known) Invite.landing(m[1]);
 }
@@ -1171,7 +1278,9 @@ const PERSIST=['ext','seats','names','eps','recv','early','votes','byes','oppNam
 function save(){
   if(!role||!G.gid||G.lost) return;
   const d={}; PERSIST.forEach(k=>{d[k]=G[k];});
-  if(!store.set(SAVE_KEY,JSON.stringify({version:VERSION,t:Date.now(),role,G:d}))) showToast('Sauvegarde impossible dans ce navigateur.');
+  const rec={version:VERSION,t:Date.now(),role,G:d};
+  if(G.box) stashDirect(); else store.del(directKey());
+  if(!store.set(SAVE_KEY,JSON.stringify(rec))||!keepGame(rec)) showToast('Sauvegarde impossible dans ce navigateur.');
 }
 function loadSave(){ try{ const s=JSON.parse(store.get(SAVE_KEY)); return s&&s.G&&s.role?s:null; }catch(e){ return null; } }
 const saveOver=s=>{ try{ return !!s.G.deal&&replay(s.G.deal,s.G.events).phase==='end'; }catch(e){ return true; } };
@@ -1184,14 +1293,17 @@ function restore(s){
   if(G.rem.me&&G.rem.opp) maybeRematch();
 }
 function showResume(){
-  const s=loadSave(); $('resumeCard').hidden=!s; if(!s) return;
-  const ok=s.version===VERSION;
-  $('resumeInfo').textContent=ok?`${s.G.box?'Partie en ligne':'Partie en direct'}, ${saveOver(s)?'terminée':'en cours'}, dernière action le ${new Date(s.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}.`:"Sauvegarde d'une autre version, impossible à reprendre.";
+  const s=loadSave();
+  if(s&&s.G.box&&!loadGames()[s.G.gid]) keepGame(s);   // partie de la version précédente
+  renderGames();
+  const d=loadDirect(); $('resumeCard').hidden=!d; if(!d) return;
+  const ok=d.version===VERSION;
+  $('resumeInfo').textContent=ok?`Partie ${saveOver(d)?'terminée':'en cours'}, dernière action le ${new Date(d.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}.`:"Sauvegarde d'une autre version, impossible à reprendre.";
   $('btnResume').hidden=!ok;
 }
-$('btnResume').onclick=()=>{ const s=loadSave(); if(s&&s.version===VERSION&&(!s.G.box||needPseudo())) restore(s); };
-$('btnDropSave').onclick=async()=>{ if(await askConfirm('Supprimer la partie sauvegardée sur cet appareil ?','Supprimer')){ forgetRoom(loadSave()); store.del(SAVE_KEY); showResume(); } };
-const exportText=()=>{ const s=loadSave(); return s?JSON.stringify({app:'skyjo',format:1,save:s}):null; };
+$('btnResume').onclick=()=>{ const s=loadDirect(); if(s&&s.version===VERSION){ store.set(SAVE_KEY,JSON.stringify(s)); restore(s); } };
+$('btnDropSave').onclick=async()=>{ if(await askConfirm('Supprimer la partie sauvegardée sur cet appareil ?','Supprimer')){ dropDirect(); showResume(); } };
+const exportText=()=>{ const s=loadSave()||loadDirect(); return s?JSON.stringify({app:'skyjo',format:1,save:s}):null; };
 const warnKey=()=>askConfirm('Ce fichier contient les cartes cachées. Ne l\'envoyez pas à l\'autre joueur.','Exporter');
 async function doExport(say){
   const txt=exportText(); if(!txt){ say('Aucune partie à exporter.'); return; }
@@ -1216,10 +1328,18 @@ async function importText(txt){
   const s=o&&o.app==='skyjo'?o.save:null;
   if(!s||!s.G||!s.G.gid||!ALL.includes(s.role)||!Array.isArray(s.G.events)){ backupMsg("Ce n'est pas une sauvegarde du jeu."); return; }
   if(s.version!==VERSION){ backupMsg(`Sauvegarde d'une autre version (${s.version}).`); return; }
-  const cur=loadSave();
-  if(cur&&!saveOver(cur)&&!await askConfirm("Une partie est en cours. L'importer la remplacera.",'Remplacer')) return;
-  if(!store.set(SAVE_KEY,JSON.stringify(s))){ backupMsg("Le navigateur refuse d'enregistrer."); return; }
-  showResume(); backupMsg('Sauvegarde importée. Touchez « Reprendre la partie ».'); $('impText').value='';
+  if(s.G.box){
+    if(loadGames()[s.G.gid]&&!await askConfirm("Cette partie est déjà enregistrée. L'importer remplacera sa version.",'Remplacer')) return;
+    if(!keepGame(s)){ backupMsg("Le navigateur refuse d'enregistrer."); return; }
+    const c=loadSave(); if(c&&c.G.gid===s.G.gid) store.set(SAVE_KEY,JSON.stringify(s));
+    showResume(); backupMsg('Sauvegarde importée. Elle est dans la liste des parties en ligne.');
+  } else {
+    const cur=loadDirect();
+    if(cur&&!saveOver(cur)&&!await askConfirm("Une partie en direct est en cours. L'importer la remplacera.",'Remplacer')) return;
+    if(!store.set(SAVE_KEY,JSON.stringify(s))){ backupMsg("Le navigateur refuse d'enregistrer."); return; }
+    showResume(); backupMsg('Sauvegarde importée. Touchez « Reprendre la partie ».');
+  }
+  $('impText').value='';
 }
 $('impFile').onchange=async()=>{ const f=$('impFile').files[0]; if(f){ const t=await f.text(); $('impFile').value=''; importText(t); } };
 $('btnImport').onclick=()=>importText($('impText').value);
@@ -1585,7 +1705,7 @@ $('pseudo').value=cleanName(store.get(PSEUDO));
 $('extOpt').checked=store.get(P+'ext')==='1';
 $('extOpt').onchange=()=>store.set(P+'ext',$('extOpt').checked?'1':'0');
 $('pseudo').oninput=()=>{ store.set(PSEUDO,myName()); $('pseudoMsg').hidden=true; };
-applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite();
+applyTheme(); showResume(); notifInit(); renderStats(); sweepRooms(); readInvite(); gamesInit();
 
 </script>
 </body>
