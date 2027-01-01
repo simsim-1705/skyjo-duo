@@ -80,3 +80,6 @@ Dans une partie en ligne avec code, le bouton bulle ouvre la conversation (300 c
 - Tutoriel en six étapes, proposé à la première ouverture et rejouable depuis Réglages.
 - Le dernier coup de l'autre joueur se rejoue une fois à l'ouverture, puis avec le bouton ↻.
 - Les statistiques comptent les résultats par adversaire ; le menu en fait la somme dans « Bilan ».
+
+## Trophées
+Une partie des 28 trophées communs se gagne dans ce jeu ; la liste est dans le menu. Ils comptent à partir de la première ouverture de la version qui les apporte. Un bandeau les annonce. Dans une partie en ligne, l'autre joueur reçoit la liste de vos trophées visibles et le nombre de vos trophées cachés, jamais leur nom.
